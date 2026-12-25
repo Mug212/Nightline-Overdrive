@@ -1,0 +1,35 @@
+{
+  "name": "nightline-overdrive",
+  "version": "0.1.0",
+  "description": "Night highway-traffic racer for the browser",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:fair": "vitest run fair-",
+    "test:e2e": "npm run build:single && playwright test",
+    "build:web": "tsc -p . && vite build --mode web",
+    "build:single": "tsc -p . && vite build --mode single",
+    "build:playtest": "tsc -p . && vite build --mode playtest"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource/barlow-condensed": "6.0.0",
+    "@fontsource/overpass": "5.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
+  },
+  "private": true
+}

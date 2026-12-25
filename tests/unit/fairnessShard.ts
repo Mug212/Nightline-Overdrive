@@ -1,0 +1,53 @@
+import { appendFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { Bot } from '../../src/sim/Bot';
+import { Sim } from '../../src/sim/Sim';
+import { NULL_SINK, newInput, type SimSink } from '../../src/sim/types';
+
+/** The proof covers 1,000 seeds. It is split into files so Vitest can run them on separate cores. */
+export const SHARDS = 10;
+const SEEDS = Number(process.env.FAIR_SEEDS ?? 1000);
+const SECONDS = 60;
+const MIN_MEAN_KMH = 205;
+
+const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: number; touches: number; kmh: number } => {
+  let touches = 0;
+  const sink: SimSink = { ...NULL_SINK, scrape: () => void touches++, bump: () => void touches++ };
+  const sim = new Sim(sink);
+  const bot = new Bot(false);
+  const input = newInput();
+  sim.reset(seed, { driveSide: side, fixedDifficulty: difficulty });
+  bot.reset(sim);
+  let kmh = 0;
+  for (let i = 0; i < SECONDS * 60; i++) {
+    bot.drive(sim, input);
+    sim.step(input);
+    if (sim.player.crashed) return { crashedAt: i / 60, touches, kmh: kmh / i };
+    kmh += sim.player.kmh;
+  }
+  return { crashedAt: -1, touches, kmh: kmh / (SECONDS * 60) };
+};
+
+export const fairnessShard = (shard: number): void => {
+  it(`a bot survives shard ${shard + 1}/${SHARDS} of ${SEEDS} seeds at full difficulty`, { timeout: 300_000 }, () => {
+    const failures: string[] = [];
+    let runs = 0;
+    let touched = 0;
+    let speed = 0;
+    let slowest = Infinity;
+    for (let seed = shard + 1; seed <= SEEDS; seed += SHARDS) {
+      const r = play(seed * 7919, 1, seed % 2 ? 1 : -1);
+      runs++;
+      if (r.crashedAt >= 0) failures.push(`${seed}@${r.crashedAt.toFixed(1)}s`);
+      if (r.touches) touched++;
+      speed += r.kmh;
+      slowest = Math.min(slowest, r.kmh);
+    }
+    const line = `shard ${shard + 1}: ${runs} runs x ${SECONDS}s, crashes ${failures.length}, touched ${touched}, mean ${(speed / runs).toFixed(0)} km/h, slowest run ${slowest.toFixed(0)} km/h`;
+    if (process.env.FAIR_LOG) appendFileSync(process.env.FAIR_LOG, line + '\n');
+    expect(failures).toEqual([]);
+    // Surviving by crawling would prove nothing. The path has to exist at speed.
+    expect(speed / runs).toBeGreaterThan(MIN_MEAN_KMH);
+    expect(touched).toBeLessThanOrEqual(Math.max(2, runs * 0.03));
+  });
+};
