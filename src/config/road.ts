@@ -16,3 +16,16 @@ export const BEND = {
   amp: [62, 16, 3.4, 0.9],
   freq: [(2 * Math.PI) / 1730, (2 * Math.PI) / 910, (2 * Math.PI) / 1390, (2 * Math.PI) / 720],
 };
+
+/** Curvature of the road at a distance, 1/m. Positive bends right. */
+export const curvatureAt = (s: number): number => {
+  let k = 0;
+  for (let i = 0; i < 2; i++) k -= BEND.amp[i]! * BEND.freq[i]! ** 2 * Math.sin(BEND.freq[i]! * s);
+  return k;
+};
+/** Compass-like heading of the road at a distance, radians. Positive points right. */
+export const headingAt = (s: number): number => {
+  let k = 0;
+  for (let i = 0; i < 2; i++) k += BEND.amp[i]! * BEND.freq[i]! * Math.cos(BEND.freq[i]! * s);
+  return Math.atan(k);
+};

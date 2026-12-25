@@ -69,9 +69,10 @@ export class Traffic {
   }
 
   /** Bumper-to-bumper distance the player needs to weave between two staggered cars. */
-  static weaveGap(theirSpeedAlongRoad: number, difficulty: number): number {
+  static weaveGap(theirSpeedAlongRoad: number, difficulty: number, grip: number): number {
     const T = TUNING.traffic;
-    const time = lerp(T.weaveTimeEasy, T.weaveTimeHard, difficulty);
+    // Slippery roads slow a lane change by about this much, so everyone leaves more room.
+    const time = lerp(T.weaveTimeEasy, T.weaveTimeHard, difficulty) / (0.35 + 0.65 * grip);
     return (TUNING.speed.softCapKmh * KMH - theirSpeedAlongRoad) * time;
   }
 
@@ -119,7 +120,7 @@ export class Traffic {
         const first = this.parked ? (dir === 1 ? 420 : -30) : T.firstCarAt + (dir === -1 ? 90 : 0);
         s = player.s + first + type.halfL;
       } else {
-        this.gap[k] = sameLane ? this.rng.range(20, 46) : this.streamGap(dir, cruise, difficulty);
+        this.gap[k] = sameLane ? this.rng.range(20, 46) : this.streamGap(dir, cruise, difficulty, player.grip);
         s = lead.s + (lead.halfL + type.halfL + this.gap[k]) * way;
       }
 
@@ -145,10 +146,10 @@ export class Traffic {
     }
   }
 
-  private streamGap(dir: 1 | -1, cruise: number, difficulty: number): number {
+  private streamGap(dir: 1 | -1, cruise: number, difficulty: number, grip: number): number {
     const T = TUNING.traffic;
     const spread = this.rng.range(1, lerp(T.spreadEasy, T.spreadHard, difficulty));
-    if (dir === 1) return Traffic.weaveGap(cruise, difficulty) * spread;
+    if (dir === 1) return Traffic.weaveGap(cruise, difficulty, grip) * spread;
     const time = lerp(T.oncomingWeaveEasy, T.oncomingWeaveHard, difficulty);
     return (TUNING.speed.softCapKmh * KMH + cruise) * time * spread;
   }
@@ -185,10 +186,11 @@ export class Traffic {
       if (sharesLane(c, o)) {
         followA = Math.min(followA, idm(c.v, c.cruise, room, o.v, maxA));
       } else if (c.dir === 1 && centre < 160 && c.s - player.s > -12) {
-        // Keep the weave gap open to the car ahead in the other lane by easing off.
-        const need = Traffic.weaveGap(c.v, difficulty) * 0.98;
+        // Keep the weave gap open to the car ahead in the other lane by easing off. Fast drivers
+        // must give way too, or they drift alongside a truck and close both lanes.
+        const need = Traffic.weaveGap(c.v, difficulty, player.grip) * 0.98;
         if (room < need) {
-          const target = Math.max(o.v - (need - room) * 0.22, c.cruise - 9);
+          const target = Math.max(o.v - (need - room) * 0.22, 12);
           followA = Math.min(followA, clamp((target - c.v) * 1.2, -3.2, maxA));
         }
       }
@@ -270,7 +272,7 @@ export class Traffic {
     // Allow for the player firing nitro during the manoeuvre.
     const closing = Math.max(player.v, TUNING.speed.softCapKmh * KMH) + 8 - c.v;
     if (rel / closing < seconds + TUNING.traffic.reactionWindow) return false;
-    const need = Traffic.weaveGap(c.v, difficulty);
+    const need = Traffic.weaveGap(c.v, difficulty, player.grip);
     for (const o of this.cars) {
       if (!o.active || o === c || o.dir !== c.dir) continue;
       const room = Math.abs(o.s - c.s) - o.halfL - c.halfL;

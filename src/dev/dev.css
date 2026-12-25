@@ -9,3 +9,4 @@
 .dev input { width: 100%; accent-color: #d4ff3a; }
 .dev output { text-align: right; }
 .dev-open { position: fixed; right: 12px; top: 12px; z-index: 40; }
+.dev select { grid-column: 2 / 4; background: #111a2a; color: #cfe; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 4px; min-height: 26px; font: inherit; }

@@ -4,6 +4,7 @@ import { GameEngine } from './core/GameEngine';
 import { GameRenderer, NoWebGL2Error } from './render/GameRenderer';
 import { errorLog } from './safety/ErrorLog';
 import { SafeStorage } from './safety/SafeStorage';
+import { t } from './ui/i18n';
 
 declare global {
   interface Window {
@@ -37,7 +38,7 @@ const stage = async (label: string, progress: number, work: () => void | Promise
 const main = async (): Promise<void> => {
   const store = new SafeStorage(CONFIG.storageKey, () => window.localStorage);
   let engine: GameEngine | undefined;
-  let forced = false;
+  let late = false;
 
   const open = (): void => {
     if (!engine || engine.fsm.state !== 'BOOT') return;
@@ -45,43 +46,46 @@ const main = async (): Promise<void> => {
     boot.classList.add('gone');
     setTimeout(() => boot.remove(), 400);
   };
-  setTimeout(() => {
+  /** Waited long enough. Low needs the least, and the real quality follows when the shaders are ready. */
+  const openLate = (): void => {
+    late = true;
     if (!engine || engine.fsm.state !== 'BOOT') return;
     errorLog.add('warn', 'boot watchdog opened the menu in Low quality');
-    forced = true;
     engine.configureQuality(true);
     open();
-  }, CONFIG.bootWatchdogMs);
+  };
+  setTimeout(openLate, CONFIG.bootWatchdogMs);
 
   let renderer!: GameRenderer;
-  await stage('Checking GPU', 0.2, () => {
+  await stage(t('bootGpu'), 0.2, () => {
     renderer = new GameRenderer(document.getElementById('view') as HTMLCanvasElement);
   });
-  await stage('Building highway', 0.45, () => renderer.buildRoad());
-  await stage('Generating fleet', 0.7, () => renderer.buildFleet());
-  engine = new GameEngine(renderer, store, document.getElementById('ui')!);
-  engine.configureQuality();
+  await stage(t('bootRoad'), 0.45, () => renderer.buildRoad());
+  await stage(t('bootFleet'), 0.7, () => renderer.buildFleet());
+  const game = (engine = new GameEngine(renderer, store, document.getElementById('ui')!));
+  game.configureQuality();
   if (__DEV_TOOLS__) {
     const { installDevTools } = await import('./dev/DevTools');
-    installDevTools(engine);
+    installDevTools(game);
   }
-  await stage('Warming up shaders', 0.92, () => renderer.warmUp(engine!.sim));
-  await stage('Ready', 1, () => undefined);
-  if (!forced) open();
+  // The shaders of this quality first, so that leaving Low later costs nothing.
+  renderer.prepare();
+  // The time may have run out while there was nothing to open yet.
+  if (late) openLate();
+  await stage(t('bootShaders'), 0.92, async () => {
+    const refused = await renderer.warmUp(game.sim, () => !game.busy);
+    for (const bad of refused) errorLog.add('error', `shader refused: ${bad}`);
+    game.warm();
+  });
+  await stage(t('bootReady'), 1, () => undefined);
+  open();
 };
 
 main().catch((e: unknown) => {
   errorLog.capture('boot', e);
   if (e instanceof NoWebGL2Error) {
-    window.__nlFail('This browser cannot draw the game', 'NIGHTLINE needs WebGL2, which is missing or switched off here.', [
-      'Update your browser, or try Chrome, Edge, Firefox or Safari 15 and newer',
-      'Turn on hardware acceleration in the browser settings',
-      'Close other tabs that use 3D graphics, then try again',
-    ]);
+    window.__nlFail(t('noGl'), t('noGlWhy'), [t('noGlTip1'), t('noGlTip2'), t('noGlTip3')]);
   } else {
-    window.__nlFail('The game could not start', 'Something failed while loading. Trying again usually fixes it.', [
-      'Reload the page',
-      'Close other heavy tabs',
-    ]);
+    window.__nlFail(t('noStart'), t('noStartWhy'), [t('noStartTip1'), t('noStartTip2')]);
   }
 });

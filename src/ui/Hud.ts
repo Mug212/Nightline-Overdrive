@@ -1,8 +1,10 @@
 import type { NearMissEvent } from '../core/events';
+import type { ViewSetting } from '../safety/SafeStorage';
 import type { Sim } from '../sim/Sim';
 import { TUNING } from '../config/tuning';
 import { fmt, t } from './i18n';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
+import { News } from './News';
 
 const POPS = 4;
 
@@ -30,19 +32,23 @@ export class Hud {
   private gear: HTMLElement;
   private bar: HTMLElement;
   private barFill: HTMLElement;
+  private body: HTMLElement;
+  private bodyFill: HTMLElement;
   private combo: HTMLElement;
   private comboN: HTMLElement;
   private drain: HTMLElement;
   private count: HTMLElement;
   private nitroFx: HTMLElement;
   private hitFx: HTMLElement;
+  private viewName: HTMLElement;
+  private news: News;
   private pops: HTMLElement[] = [];
   private popNext = 0;
-  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, nitro: -1, combo: -1, drain: -1, late: false, x: -1, y: -1 };
+  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, nitro: -1, body: -1, combo: -1, drain: -1, late: false, x: -1, y: -1 };
   private lostUntil = 0;
   private tick = 0;
 
-  constructor(root: HTMLElement, onPause: () => void) {
+  constructor(root: HTMLElement, onPause: () => void, onView: () => void) {
     this.el = make(root, 'hud');
     this.nitroFx = make(this.el, 'nitroFx');
     this.hitFx = make(this.el, 'hitFx');
@@ -52,25 +58,33 @@ export class Hud {
     const speed = make(
       this.el,
       'speed',
-      `<span class="gear">1</span><b>0</b><small>${t('kmh')}</small><div class="bar"><i></i></div>`,
+      `<span class="gear">1</span><b>0</b><small>${t('kmh')}</small><div class="bar"><i></i></div><div class="body"><span>${t('body')}</span><em><i></i></em></div>`,
     );
     this.speed = speed.querySelector('b')!;
     this.gear = speed.querySelector('.gear')!;
     this.bar = speed.querySelector('.bar')!;
     this.barFill = speed.querySelector('.bar i')!;
+    this.body = speed.querySelector('.body')!;
+    this.bodyFill = speed.querySelector('.body i')!;
     this.combo = make(this.el, 'combo', '<b>x1</b><div class="drain"><i></i></div>');
     this.comboN = this.combo.querySelector('b')!;
     this.drain = this.combo.querySelector('.drain i')!;
     for (let i = 0; i < POPS; i++) this.pops.push(make(this.el, 'pop'));
     this.count = make(this.el, 'count');
-    const pause = document.createElement('button');
-    pause.className = 'pauseBtn';
-    pause.setAttribute('aria-label', t('paused'));
-    pause.innerHTML = icon('pause');
-    pause.addEventListener('click', onPause);
-    // Keep Space as the brake: the button must not hold focus while driving.
-    pause.addEventListener('pointerup', () => pause.blur());
-    this.el.appendChild(pause);
+    this.viewName = make(this.el, 'viewName');
+    this.news = new News(this.el);
+    const button = (cls: string, label: string, name: IconName, act: () => void): void => {
+      const b = document.createElement('button');
+      b.className = cls;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = icon(name);
+      b.addEventListener('click', act);
+      // Keep Space as the brake: a button must not hold focus while driving.
+      b.addEventListener('pointerup', () => b.blur());
+      this.el.appendChild(b);
+    };
+    button('hudBtn pauseBtn', t('paused'), 'pause', onPause);
+    button('hudBtn viewBtn', t('camera'), 'camera', onView);
     this.setVisible(false);
   }
 
@@ -80,6 +94,19 @@ export class Hud {
       this.nitroFx.classList.remove('on');
       this.combo.classList.remove('on', 'lost');
     }
+  }
+
+  /** The car's own dials show speed and nitro in the cockpit, so the overlay leaves them out there. */
+  setView(view: ViewSetting, announce = false): void {
+    this.el.dataset.view = view;
+    if (!announce) return;
+    this.viewName.textContent = t(`view_${view}`);
+    replay(this.viewName, 'go');
+  }
+
+  setPlace(city: string, clock: string): void {
+    this.news.setPlace(city, clock);
+    this.news.reset();
   }
 
   setCount(text: string): void {
@@ -99,12 +126,22 @@ export class Hud {
       const dist = Math.floor(S.distance / 10);
       if (dist !== w.dist) this.dist.textContent = `${((w.dist = dist) / 100).toFixed(2)} ${t('km')}`;
       if (p.gear !== w.gear) this.gear.textContent = String((w.gear = p.gear));
+      if (this.el.dataset.view === 'heli') this.news.update(sim, now);
     }
     const nitro = Math.round(p.nitro * 200) / 200;
     if (nitro !== w.nitro) {
       w.nitro = nitro;
       this.barFill.style.transform = `scaleX(${nitro})`;
       this.bar.classList.toggle('ready', nitro >= TUNING.nitro.minToFire * 2);
+    }
+
+    // Only a damaged car needs to be told about it.
+    const body = Math.round((1 - p.damage) * 50) / 50;
+    if (body !== w.body) {
+      w.body = body;
+      this.bodyFill.style.transform = `scaleX(${body})`;
+      this.body.classList.toggle('on', body < 1);
+      this.body.classList.toggle('low', body < 0.45);
     }
 
     const active = S.combo > 1;

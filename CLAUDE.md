@@ -36,6 +36,23 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 - All user-facing text goes through `src/ui/i18n.ts`.
 - Read the installed Three.js source before using an API you are unsure of. `three` is pinned to 0.188.0, WebGL2 only.
 
+## Rendering notes
+
+- `bendable()` in `src/render/bend.ts` patches every world material. Lighting is our own (`light.ts`), not three's. All light that falls on the road is painted into one picture first (`GroundLight.ts`).
+- Draw order comes from `DRAW` in `uniforms.ts`. Shader output, exposure and tone mapping live in `output.ts`.
+- Three car shapes by distance: near, far, and a few boxes. Distances per quality are in `Cars.setDetail`.
+- Never add a call that waits for the graphics card (`readPixels`, program or shader queries) outside `GameRenderer.clock` and `warmUp`.
+- Weather requests are always mocked in tests (`tests/e2e/hosts.ts`). Never send a searched or test position to bigdatacloud.
+
+## Looking at the game from a script
+
+All of these use `scripts/lib.mjs`, which always closes its browser. Pictures go to `.shots/`. Run one at a time: they share the graphics chip.
+
+- `node scripts/sheet.mjs car|tails|traffic|chase|cockpit|views|docks [quality]`: contact sheet of many scenes
+- `node scripts/ui.mjs [regex]`: every screen at three window sizes
+- `W=1536 H=730 DPR=1.25 node scripts/perf.mjs auto`: frame rates on this computer
+- `node scripts/listen.mjs`: records a drive to a WAV file with a spectrogram
+
 ## Budgets
 
 | | Low | Medium | High |
@@ -45,4 +62,4 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 | Draw calls | 90 | 150 | 250 |
 | Triangles | 120k | 300k | 700k |
 
-At most 1 directional and 1 hemisphere light (plus 1 spot on High). JS under 500 KB gzipped, initial download under 3 MB.
+At most 1 directional light. Sky light comes from two uniforms in `light.ts`. JS under 500 KB gzipped, initial download under 3 MB.

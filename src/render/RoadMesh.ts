@@ -1,71 +1,34 @@
-import { type Color, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { BARRIER_D, HALF_ROAD, LANE_W } from '../config/road';
-import { BEND_PARS, bendUniforms } from './bend';
+import { bendable } from './bend';
+import { DRAW, GROUND_PARS, groundLight, MIRROR_PARS, PERIOD, SLOW_PERIOD, world } from './uniforms';
 
-export const LAMP_SPACING = 40;
-/** Every repeating road pattern divides this, so the wrap is invisible. */
-const PERIOD = 1200;
-const NEAR = 30;
-const FAR = 760;
+const NEAR = 150;
+const FAR = 1300;
+/** Share of the rows spent behind the car, for the mirror. */
+const BACK = 0.1;
 
-/** One strip that never moves. The shader scrolls the asphalt, paint and light pools under the car. */
+/** One strip that never moves. The shader scrolls the asphalt, paint, puddles and light under the car. */
 export class RoadMesh {
   readonly mesh: Mesh;
-  private uniforms = {
-    ...bendUniforms,
-    uS: { value: 0 },
-    uCar: { value: new Vector3() },
-    uFog: { value: null as unknown as Color },
-    uDensity: { value: 0 },
-    uSide: { value: 1 },
-    uBrake: { value: 0 },
-  };
 
-  constructor(fog: Color, density: number) {
-    this.uniforms.uFog.value = fog;
-    this.uniforms.uDensity.value = density;
-    const geo = new PlaneGeometry(BARRIER_D * 2, 1, 4, 150);
+  constructor() {
+    const geo = new PlaneGeometry(BARRIER_D * 2, 1, 6, 170);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position!;
     for (let i = 0; i < pos.count; i++) {
       // Rows bunch up near the car, where the eye can see the bend.
       const t = 0.5 - pos.getZ(i);
-      pos.setZ(i, NEAR - (NEAR + FAR) * Math.pow(t, 1.7));
+      pos.setZ(i, t < BACK ? NEAR * (1 - t / BACK) : -FAR * Math.pow((t - BACK) / (1 - BACK), 1.9));
     }
-    const mat = new ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader: /* glsl */ `
-        ${BEND_PARS}
-        varying vec2 vRoad;
-        varying float vDepth;
-        void main() {
-          vec4 w = modelMatrix * vec4(position, 1.0);
-          vRoad = w.xz;
-          w.xy += nlBend(w.z);
-          vec4 mv = viewMatrix * w;
-          vDepth = -mv.z;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform highp float uS;
-        uniform vec3 uCar;
-        uniform vec3 uFog;
-        uniform float uDensity;
-        uniform float uSide;
-        uniform float uBrake;
-        varying highp vec2 vRoad;
-        varying float vDepth;
-
-        float hash(vec2 p) {
-          vec3 q = fract(vec3(p.xyx) * 0.1031);
-          q += dot(q, q.yzx + 33.33);
-          return fract((q.x + q.y) * q.z);
-        }
-        float noise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-        }
+    const mat = bendable(new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0 }), {
+      key: 'road',
+      lamps: 'none',
+      flat: true,
+      fragmentPars: /* glsl */ `
+        ${MIRROR_PARS}
+        ${GROUND_PARS}
+        uniform float uSunHard;
         // Painted line of a given half width, faded by pixel coverage so it does not shimmer.
         float line(float d, float halfW) {
           float w = max(fwidth(d), 0.0001);
@@ -77,67 +40,105 @@ export class RoadMesh {
           float edge = clamp(p / w + 0.5, 0.0, 1.0) * clamp((on - p) / w + 0.5, 0.0, 1.0);
           return mix(edge, on / period, smoothstep(0.2, 0.6, w / period));
         }
+        float rPaint, rPud, rTrack, rSnow, rAo;
+        vec3 rDiff;`,
+      surface: /* glsl */ `
+        float x = vNlP.x;
+        highp float s = uS - vNlP.z;
+        highp float sl = uSlow - vNlP.z;
+        float dist = length(vNlP - cameraPosition);
+        float close = exp(-dist * 0.03);
+        float lane = abs(mod(x + ${HALF_ROAD.toFixed(1)}, ${LANE_W}) - ${(LANE_W / 2).toFixed(1)});
+        rTrack = smoothstep(0.42, 0.05, abs(lane - 0.80));
+        // Three sizes of grain: stones, staining, and long repair patches.
+        float stones = nlNoise(vec2(x * 34.0, s * 33.92)) * 0.6 + nlNoise(vec2(x * 13.0, s * 13.013333)) * 0.4;
+        float stain = nlNoise(vec2(x * 0.9, sl * 0.16)) * 0.65 + nlNoise(vec2(x * 3.1 + 9.0, s * 0.64)) * 0.35;
+        vec2 patchId = vec2(floor((x + 7.2) / 3.6), floor(s / 24.0));
+        float repaired = step(0.80, nlHash(patchId)) * step(0.12, fract(s / 24.0));
+        float seam = dash(s, 24.0, 0.09) * exp(-dist * 0.02);
+        vec3 asphalt = vec3(0.115, 0.118, 0.125) * (0.70 + 0.62 * mix(0.5, stones, smoothstep(0.02, 0.5, close)));
+        asphalt *= 0.76 + 0.42 * stain;
+        asphalt *= 1.0 - 0.20 * rTrack - 0.24 * repaired - 0.5 * seam;
+        // Oil down the middle of each lane.
+        asphalt *= 1.0 - 0.18 * smoothstep(0.45, 0.0, lane) * (0.5 + stain);
+        // Long cracks sealed with tar wander along the edges of the wheel tracks, in places.
+        float laneId = floor((x + ${HALF_ROAD.toFixed(1)}) / ${LANE_W});
+        float wob = (nlNoise(vec2(sl * 0.346667, laneId * 9.0)) - 0.5) * 0.55 + (nlNoise(vec2(s * 2.56, laneId * 5.0)) - 0.5) * 0.09;
+        float tar = line(lane - 1.3 - wob, 0.016) * step(0.62, nlNoise(vec2(sl * 0.026667, laneId * 7.0 + 3.0)));
+        asphalt *= 1.0 - 0.6 * tar * smoothstep(0.1, 0.5, close);
 
-        void main() {
-          float x = vRoad.x;
-          highp float s = uS - vRoad.y;
-          float ahead = -vRoad.y;
-          float close = exp(-max(vDepth, 0.0) * 0.03);
+        float wear = 0.62 + 0.38 * smoothstep(0.25, 0.6, nlNoise(vec2(x * 7.0, s * 2.346667)));
+        float white = line(abs(x) - ${LANE_W.toFixed(1)}, 0.075) * dash(s, 12.0, 4.0) + line(abs(x) - ${(HALF_ROAD - 0.05).toFixed(2)}, 0.09);
+        float yellow = line(abs(x) - 0.16, 0.07);
+        rPaint = clamp(white + yellow, 0.0, 1.0) * wear;
+        diffuseColor.rgb = mix(asphalt, mix(vec3(0.62, 0.64, 0.64), vec3(0.72, 0.42, 0.05), clamp(yellow, 0.0, 1.0)), rPaint);
+        // Reflective studs between the dashes.
+        float stud = line(abs(x) - ${LANE_W.toFixed(1)}, 0.06) * dash(s + 4.0, 12.0, 0.13);
 
-          float lane = abs(mod(x + ${HALF_ROAD.toFixed(1)}, ${LANE_W}) - ${(LANE_W / 2).toFixed(1)});
-          float track = smoothstep(0.45, 0.0, abs(lane - 0.82));
-          float grain = noise(vec2(x * 9.0, s * 9.0)) * 0.6 + noise(vec2(x * 1.3, s * 0.35)) * 0.8;
-          vec3 col = vec3(0.030, 0.036, 0.050) * (0.78 + 0.42 * mix(0.7, grain, close) - 0.16 * track);
-          // Expansion joints give the eye something to count at speed.
-          col *= 1.0 - 0.35 * dash(s, 24.0, 0.16) * exp(-vDepth * 0.02);
+        rPud = uWet * smoothstep(0.50, 0.66, nlNoise(vec2(x * 0.42 + 3.0, sl * 0.08)) * 0.72 + nlNoise(vec2(x * 1.3, sl * 0.4)) * 0.28 + rTrack * 0.07);
+        diffuseColor.rgb *= mix(1.0, 0.42, uWet * (0.65 + 0.35 * rPud));
+        rSnow = uSnow * clamp(1.05 - rTrack * 0.85 + (stain - 0.5) * 0.9, 0.0, 1.0);
+        rSnow = clamp(rSnow + uSnow * smoothstep(6.3, 7.4, abs(x)), 0.0, 1.0);
+        // Driven snow is grey and lumpy, and goes to slush next to the tracks.
+        vec3 slush = mix(vec3(0.34, 0.35, 0.37), vec3(0.60, 0.64, 0.70), smoothstep(0.35, 0.95, rSnow)) * (0.72 + 0.4 * stain) * (0.86 + 0.14 * stones);
+        diffuseColor.rgb = mix(diffuseColor.rgb, slush, rSnow * 0.92);
+        roughnessFactor = mix(mix(0.92, 0.42, uWet), 0.12, rPud);
+        roughnessFactor = mix(roughnessFactor, 0.95, rSnow);
 
-          float paint = 0.0;
-          float yellow = 0.0;
-          paint += line(abs(x) - ${LANE_W.toFixed(1)}, 0.075) * dash(s, 12.0, 4.0);
-          paint += line(abs(x) - ${(HALF_ROAD - 0.05).toFixed(2)}, 0.09);
-          yellow += line(abs(x) - 0.16, 0.07);
-          vec3 paintCol = vec3(0.62, 0.66, 0.70) * paint + vec3(0.95, 0.52, 0.10) * yellow;
-          float isPaint = clamp(paint + yellow, 0.0, 1.0);
+        // Lamps, headlights and the shade under the cars, all from one look.
+        vec4 rMap = nlGround(vNlP.xz);
+        rDiff = rMap.rgb;
+        rAo = rMap.a;
+        diffuseColor.rgb *= rAo;`,
+      emissive: /* glsl */ `
+        vec3 rV = normalize(cameraPosition - vNlP);
+        // The player's beam once more, sharp, for what throws it straight back.
+        float reach = max(-vNlP.z - 2.0, 0.0);
+        float hx = vNlP.x - uCar.x - uCar.y * reach;
+        float hw = 0.95 + reach * 0.125;
+        float beam = exp(-hx * hx / (hw * hw * 1.9)) * smoothstep(0.0, 6.0, reach) / (1.0 + reach * reach * 0.0011) * uCar.z;
+        // Raindrops hitting the film of water.
+        if (uRain > 0.01 && dist < 26.0) {
+          vec2 dp = vec2(x, s) * 13.0;
+          float dt = uTime * 7.0 + nlHash(floor(dp)) * 9.0;
+          float on = step(0.955, nlHash(floor(dp) + floor(dt) * 1.7));
+          float ring = smoothstep(0.13, 0.0, abs(length(fract(dp) - 0.5) - fract(dt) * 0.46)) * (1.0 - fract(dt));
+          totalEmissiveRadiance += on * ring * uRain * smoothstep(22.0, 6.0, dist) * (uFogCol * mix(0.22, 1.1, uNight) + 0.05 * rDiff);
+        }
+        // Snow is so bright that full lamp light would burn it out.
+        rDiff *= 1.0 - 0.8 * rSnow;
+        totalEmissiveRadiance += diffuseColor.rgb * rDiff * 0.55;
+        // Paint and studs throw the beam straight back.
+        totalEmissiveRadiance += (rPaint * 0.16 + stud * 5.0) * beam * vec3(0.9, 0.95, 1.0) * (1.0 - rSnow);
 
-          // Sodium pools, one lamp every 40 m on alternating sides.
-          float k = floor(s / ${LAMP_SPACING.toFixed(1)});
-          float along = mod(s, ${LAMP_SPACING.toFixed(1)}) - ${(LAMP_SPACING / 2).toFixed(1)};
-          float lampX = (mod(k, 2.0) < 0.5 ? 1.0 : -1.0) * 5.2;
-          float pool = exp(-(along * along) / 90.0 - (x - lampX) * (x - lampX) / 26.0);
-          pool = mix(pool, 0.34, smoothstep(160.0, 420.0, vDepth));
-          vec3 light = vec3(0.32, 0.38, 0.55) * 0.55 + vec3(1.0, 0.52, 0.17) * pool * 3.4;
-
-          // The player's own headlights: two beams that merge ahead of the car.
-          float reach = max(ahead - 1.5, 0.0);
-          float spread = 0.9 + reach * 0.13;
-          float dx = x - uCar.x - uCar.y * reach;
-          float beam = exp(-(dx * dx) / (spread * spread * 2.2)) * smoothstep(0.0, 7.0, reach) * exp(-reach * 0.021);
-          light += vec3(0.80, 0.90, 1.0) * beam * 3.6;
-          float tail = exp(-(dx * dx) / 2.2) * exp(-abs(vRoad.y - 3.2) * 0.8) * step(0.0, vRoad.y);
-          light += vec3(1.0, 0.10, 0.06) * tail * (0.5 + 2.4 * uBrake);
-
-          col = col * light * 2.0 + paintCol * (0.16 + 0.30 * light);
-          col += isPaint * beam * 0.10;
-
-          // Contact shadow under the player.
-          vec2 q = vec2((x - uCar.x) / 1.15, vRoad.y / 2.5);
-          col *= 1.0 - 0.72 * smoothstep(1.25, 0.55, length(q * vec2(1.0, 1.0)));
-
-          float f = 1.0 - exp(-uDensity * uDensity * vDepth * vDepth);
-          gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-          vec3 fogOut = uFog;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(fogOut, 1.0)).rgb, f);
+        float fres = 0.02 + 0.98 * pow(1.0 - max(rV.y, 0.0), 5.0);
+        if (uRefl > 0.0) {
+          vec3 refl = nlMirror(vec2(x, s), dist, uWet * mix(0.55, 1.0, rPud), rPud);
+          float amount = fres * mix(0.16, mix(0.62, 0.95, rPud), uWet) + uWet * rPud * 0.03;
+          amount *= (1.0 - rSnow * 0.93) * mix(1.0, rAo, 0.7);
+          totalEmissiveRadiance += refl * amount * uRefl;
+          diffuseColor.rgb *= 1.0 - amount * 0.7;
         }`,
+      // The mirrored world replaces the plain sky in the water.
+      lit: /* glsl */ `
+        reflectedLight.indirectSpecular *= mix(0.7 * (1.0 - rSnow), 0.12, uRefl);
+        reflectedLight.directSpecular *= uSunHard;`,
     });
+    mat.envMapIntensity = 0.85;
+    const inner = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      inner.call(mat, sh, r);
+      Object.assign(sh.uniforms, groundLight);
+    };
     this.mesh = new Mesh(geo, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = DRAW.ROAD;
+    this.mesh.receiveShadow = true;
   }
 
-  update(s: number, carX: number, carYaw: number, brake: number): void {
-    this.uniforms.uS.value = s % PERIOD;
-    this.uniforms.uCar.value.set(carX, Math.tan(carYaw), 0);
-    this.uniforms.uBrake.value = brake;
+  update(s: number, carX: number, carYaw: number, head: number, brake: number): void {
+    world.uS.value = s % PERIOD;
+    world.uSlow.value = s % SLOW_PERIOD;
+    world.uCar.value.set(carX, Math.tan(carYaw), head, brake);
   }
 }

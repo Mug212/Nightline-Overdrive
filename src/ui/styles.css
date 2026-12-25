@@ -39,6 +39,7 @@ button:active { transform: translateY(1px); }
 
 /* HUD: flat fills only, no blur over live WebGL. */
 .hud { position: absolute; inset: 0; }
+.hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 150px; background: linear-gradient(rgba(7, 11, 20, 0.62), transparent); }
 .hud .score { position: absolute; left: var(--sl); top: var(--st); }
 .hud .score b { display: block; font: 600 44px/0.95 var(--num); font-variant-numeric: tabular-nums; letter-spacing: 0.005em; text-shadow: 0 1px 10px rgba(7, 11, 20, 0.8); }
 .hud .score span { font: 700 14px/1.6 var(--text); color: var(--dim); font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px var(--ink); }
@@ -50,7 +51,23 @@ button:active { transform: translateY(1px); }
 .hud .bar i { display: block; height: 100%; background: var(--white); transform-origin: right; transform: scaleX(0); }
 .hud .bar.ready i { background: var(--lime); }
 .hud .bar.on i { background: #7fd0ff; }
-.hud .pauseBtn { position: absolute; right: var(--sr); top: var(--st); width: 48px; padding: 0; }
+.hud .body { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 7px; opacity: 0; transition: opacity 0.25s; font: 700 12px/1 var(--text); color: var(--dim); }
+.hud .body.on { opacity: 1; }
+.hud .body em { flex: 0 0 58%; height: 5px; margin-top: -3px; background: rgba(7, 11, 20, 0.62); border-radius: 2px; overflow: hidden; }
+.hud .body i { display: block; height: 100%; background: var(--amber); transform-origin: right; }
+.hud .body.low { color: var(--red); }
+.hud .body.low i { background: var(--red); }
+.hud[data-view='cockpit'] .speed { display: none; }
+.hudBtn { position: absolute; right: var(--sr); top: var(--st); width: 48px; padding: 0; }
+.hudBtn .icon { margin: 0; }
+.viewBtn { top: calc(var(--st) + 58px); }
+.viewName { position: absolute; left: 50%; top: 21%; translate: -50% 0; white-space: nowrap; opacity: 0; font: italic 700 30px/1 var(--num); text-shadow: 0 2px 10px var(--ink); }
+.viewName.go { animation: fade 1.3s both; }
+.news { position: absolute; left: var(--sl); bottom: calc(var(--sb) + 10px); display: none; border-left: 6px solid var(--red); background: rgba(7, 11, 20, 0.82); padding: 9px 18px 8px 14px; min-width: min(430px, 60vw); }
+.hud[data-view='heli'] .news { display: block; }
+.news .tag { display: flex; align-items: center; gap: 10px; font: 700 14px/1 var(--text); color: var(--dim); font-variant-numeric: tabular-nums; }
+.news .tag b { background: #d92a1c; color: #fff; padding: 5px 8px 2px; border-radius: 3px; }
+.news p { margin: 7px 0 0; font: 600 25px/1.05 var(--num); text-wrap: balance; }
 .combo { position: absolute; left: 0; top: 0; width: 72px; margin: -24px 0 0 -36px; text-align: center; opacity: 0; transition: opacity 0.12s; will-change: transform; }
 .combo.on { opacity: 1; }
 .combo b { display: inline-block; font: italic 700 40px/1 var(--num); color: var(--lime); text-shadow: 0 2px 10px rgba(7, 11, 20, 0.95), 0 0 3px var(--ink); }
@@ -77,7 +94,7 @@ button:active { transform: translateY(1px); }
 
 /* Screens */
 .screen { position: absolute; inset: 0; padding: var(--st) var(--sr) var(--sb) var(--sl); }
-.menu { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; background: linear-gradient(90deg, rgba(7, 11, 20, 0.82), rgba(7, 11, 20, 0.12) 58%, transparent); padding-left: max(var(--sl), 5vw); padding-bottom: max(var(--sb), 7vh); }
+.menu { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; background: linear-gradient(90deg, rgba(7, 11, 20, 0.78), rgba(7, 11, 20, 0.36) 30%, transparent 56%); padding-left: max(var(--sl), 5vw); padding-bottom: max(var(--sb), 7vh); }
 .title { white-space: nowrap; font: italic 700 clamp(56px, 11vw, 132px)/0.82 var(--num); margin: 0 0 6px; letter-spacing: -0.005em; }
 .title i { color: var(--amber); }
 .menu .row { display: flex; gap: 12px; align-items: center; }
@@ -86,7 +103,15 @@ button:active { transform: translateY(1px); }
 .menu .primary { min-width: 230px; }
 .menu .square { width: 68px; min-height: 68px; padding: 0; }
 .menu .hint { margin: 0; color: var(--dim); max-width: 40ch; }
+.chip { position: absolute; right: var(--sr); top: var(--st); min-height: 60px; max-width: calc(100vw - var(--sl) - var(--sr)); padding: 8px 18px 8px 14px; gap: 12px; text-align: left; }
+.chip .icon, .weatherCard .now .icon { width: 32px; height: 32px; margin: 0; color: var(--amber); }
+.chip b { font: 600 34px/1 var(--num); font-variant-numeric: tabular-nums; }
+.chip span, .weatherCard .now span { display: grid; gap: 5px; min-width: 0; }
+.chip strong { font: 700 17px/1 var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; }
+.chip small { font: 700 12px/1 var(--text); color: var(--dim); }
 .center { display: grid; place-items: center; background: rgba(7, 11, 20, 0.62); pointer-events: auto !important; overflow-y: auto; touch-action: pan-y; }
+/* The sky changes behind this panel while the player picks one, so nothing dims it. */
+.center.clearView { background: none; }
 .card { width: min(100%, 440px); background: rgba(10, 16, 28, 0.86); border: 1px solid var(--line); border-radius: 16px; padding: 24px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: auto; }
 .card h2 { font: italic 700 38px/1 var(--num); margin: 0 0 16px; }
 .stack { display: grid; gap: 12px; }
@@ -110,6 +135,35 @@ button:active { transform: translateY(1px); }
 .settings input[type='checkbox']:checked::after { transform: translateX(22px); background: #0d1200; }
 .settings select { background: #172033; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 3px 10px 0; }
 .settings .msg { color: var(--dim); font-size: 14px; margin: 10px 0 0; min-height: 1.4em; }
+.settings { width: min(100%, 840px); }
+.settings .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
+input[type='range'] { appearance: none; -webkit-appearance: none; width: 46%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
+input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #2a3445; }
+input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: #2a3445; }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--lime); }
+input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--lime); }
+.fine { color: var(--dim); font-size: 13px; line-height: 1.45; margin: 10px 0 0; }
+.fine a { color: inherit; pointer-events: auto; }
+.weatherCard { width: min(100%, 520px); display: grid; gap: 14px; }
+.weatherCard .now { display: flex; align-items: center; gap: 14px; }
+.weatherCard .now b { font: 600 46px/0.9 var(--num); }
+.weatherCard .now strong { font: 700 20px/1.1 var(--text); }
+.weatherCard .now small { font: 400 14px/1.25 var(--text); color: var(--dim); }
+.weatherCard .skies { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.weatherCard .skies button { flex-direction: column; gap: 6px; padding: 9px 4px 6px; min-height: 68px; font-size: 13px; line-height: 1.1; background: rgba(23, 32, 51, 0.7); }
+.weatherCard .skies .icon { margin: 0; }
+.weatherCard .skies [aria-pressed='true'] { background: var(--lime); color: #0d1200; border-color: transparent; }
+.weatherCard .find { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; background: #172033; padding: 0 14px; color: var(--dim); }
+.weatherCard .find:focus-within { outline: 3px solid var(--lime); outline-offset: 2px; }
+.weatherCard input { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; color: var(--white); font: 400 16px/1 var(--text); padding: 3px 0 0; outline: 0; user-select: text; -webkit-user-select: text; }
+.weatherCard input::placeholder { color: var(--dim); opacity: 1; }
+.weatherCard .found { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: -4px; }
+.weatherCard .found button { justify-content: space-between; padding: 3px 14px 0; }
+.weatherCard .found small { color: var(--dim); font: 400 13px/1 var(--text); }
+.weatherCard .two { display: flex; gap: 8px; }
+.weatherCard .two button { flex: 1; padding: 3px 12px 0; }
+.weatherCard .msg, .weatherCard .fine { margin: 0; }
+.weatherCard .msg:empty { display: none; }
 .settings .foot { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .settings .foot button { flex: 1; }
 .lost { font: 700 20px/1.4 var(--text); text-align: center; }
@@ -133,9 +187,14 @@ button:active { transform: translateY(1px); }
 .touch[data-scheme='buttons'] .touch-left { display: flex; }
 .touch[data-scheme='buttons'] .touch-slide, .touch[data-scheme='buttons'] .touch-knob, .touch[data-scheme='tilt'] .touch-slide, .touch[data-scheme='tilt'] .touch-knob { display: none; }
 
+@media (pointer: coarse) {
+  .news { bottom: auto; top: calc(var(--st) + 74px); min-width: 0; max-width: calc(100vw - var(--sl) - var(--sr) - 70px); }
+  .news p { font-size: 20px; }
+}
 @media (orientation: portrait) {
   .menu { background: linear-gradient(0deg, rgba(7, 11, 20, 0.9), rgba(7, 11, 20, 0.45) 45%, transparent 70%); }
   .title { font-size: clamp(48px, 16.5vw, 120px); }
+  .clearView { align-items: end; }
   .menu .row, .menu .primary { width: 100%; }
   .menu .square { width: 68px; flex: none; }
   .results { align-items: flex-end; background: linear-gradient(0deg, rgba(7, 11, 20, 0.94), rgba(7, 11, 20, 0.72) 60%, transparent); }
@@ -148,6 +207,10 @@ button:active { transform: translateY(1px); }
 }
 @media (max-width: 520px) {
   .hud .speed { width: 136px; }
+  .settings .cols { grid-template-columns: 1fr; }
+  .weatherCard .skies { grid-template-columns: repeat(2, 1fr); }
+  .weatherCard .skies button { flex-direction: row; justify-content: flex-start; min-height: 48px; padding: 3px 12px 0; font-size: 14px; }
+  .weatherCard .skies .icon { margin-top: -3px; }
   .hud .speed b { font-size: 52px; }
   .hud .score b { font-size: 36px; }
   .pop { font-size: 23px; }
@@ -165,6 +228,12 @@ button:active { transform: translateY(1px); }
   .results dl div { border-bottom: 0; }
   .combo b { font-size: 34px; }
   .card { padding: 18px; }
+  .weatherCard { width: min(100%, 700px); gap: 9px; grid-template-columns: 1fr 1fr; }
+  .weatherCard > * { grid-column: 1 / -1; }
+  .weatherCard > .find { grid-column: 1; grid-row: 3; }
+  .weatherCard > .two { grid-column: 2; grid-row: 3; }
+  .weatherCard .skies { grid-template-columns: repeat(8, 1fr); }
+  .weatherCard .skies button { font-size: 12px; }
 }
 .still .combo.bump b, .still .hitFx.go { animation: none; }
 .still .pop.go { animation: fade 0.85s both; }

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockHosts } from './hosts';
 
 interface Hook {
-  engine: { sim: { player: { d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
+  engine: { quality: { configure(setting: string, detected: string, dpr: number): void }; sim: { player: { d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
   state(): { state: string; overlay: string };
   seed(n: number): void;
   difficulty(n?: number): void;
@@ -9,7 +10,11 @@ interface Hook {
   play(): void;
   step(n: number): void;
   counters(): Record<string, number>;
+  log: { list(): { level: string; message: string }[] };
   loseContext(ms: number): void;
+  sound(): { state: string; missing: number; running: boolean; worker: boolean };
+  weather(kind: string, sunDeg: number): void;
+  view(v: string): void;
 }
 declare global {
   interface Window {
@@ -25,6 +30,9 @@ const watch = (page: Page): string[] => {
   });
   return errors;
 };
+/** What the game itself noted as an error, which never reaches the console. */
+const logged = (page: Page): Promise<string[]> =>
+  page.evaluate(() => window.__NIGHTLINE__.log.list().filter((e) => e.level === 'error').map((e) => e.message));
 const waitState = (page: Page, state: string, overlay = 'NONE'): Promise<unknown> =>
   page.waitForFunction(([s, o]) => {
     const now = window.__NIGHTLINE__?.state();
@@ -32,6 +40,7 @@ const waitState = (page: Page, state: string, overlay = 'NONE'): Promise<unknown
   }, [state, overlay]);
 const boot = async (page: Page): Promise<string[]> => {
   const errors = watch(page);
+  await mockHosts(page);
   await page.goto('/');
   await waitState(page, 'MENU');
   return errors;
@@ -95,7 +104,7 @@ for (const s of SIZES) {
     });
     expect(ms).toBeLessThan(1000);
     expect(errors).toEqual([]);
-    expect(await page.evaluate(() => window.__NIGHTLINE__.counters().errors)).toBe(0);
+    expect(await logged(page)).toEqual([]);
   });
 }
 
@@ -106,7 +115,7 @@ test('every screen opens and closes', async ({ page }) => {
   await page.getByLabel('Touch steering').selectOption('buttons');
   await page.getByText('Reduced motion').click();
   await page.getByRole('button', { name: 'Copy error log' }).click();
-  await expect(page.locator('.msg')).not.toBeEmpty();
+  await expect(page.locator('.settings .msg')).not.toBeEmpty();
   await page.getByRole('button', { name: 'Close' }).click();
   await startRun(page);
   await page.keyboard.press('KeyP');
@@ -191,7 +200,7 @@ test('plays with storage blocked', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('plays offline, makes no outside request and never asks for location', async ({ page, context }) => {
+test('plays offline, asks only for the weather and never for the exact location', async ({ page, context }) => {
   const outside: string[] = [];
   page.on('request', (r) => {
     if (!/^(http:\/\/localhost|data:|blob:)/.test(r.url())) outside.push(r.url());
@@ -200,10 +209,17 @@ test('plays offline, makes no outside request and never asks for location', asyn
     (window as unknown as { geoAsked: number }).geoAsked = 0;
     navigator.geolocation.getCurrentPosition = () => void (window as unknown as { geoAsked: number }).geoAsked++;
   });
-  const errors = await boot(page);
+  const errors = watch(page);
+  const asked = await mockHosts(page);
+  await page.goto('/');
+  await waitState(page, 'MENU');
+  await expect(page.locator('.chip')).toContainText('Pune');
   await context.setOffline(true);
   await fullRun(page);
-  expect(outside).toEqual([]);
+  expect(asked.length).toBeGreaterThan(0);
+  expect(outside.filter((u) => !asked.includes(u))).toEqual([]);
+  // The lookup by network address may not carry a position.
+  expect(asked.filter((u) => /bigdatacloud/.test(u) && /latitude|longitude/.test(u))).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { geoAsked: number }).geoAsked)).toBe(0);
   expect(errors.filter((e) => !/WebSocket|ERR_INTERNET_DISCONNECTED|\[vite\]/.test(e))).toEqual([]);
 });
@@ -224,6 +240,81 @@ test('survives losing and regaining the graphics context', async ({ page }) => {
   expect(shot.length).toBeGreaterThan(8000);
   expect(errors.filter((e) => !/CONTEXT_LOST|Context Lost/i.test(e))).toEqual([]);
 });
+
+test('live weather follows the place, a chosen city and a forced sky', async ({ page }) => {
+  const errors = watch(page);
+  const asked = await mockHosts(page, 73, -2);
+  await page.goto('/');
+  await waitState(page, 'MENU');
+  const chip = page.locator('.chip');
+  await expect(chip).toContainText('Pune');
+  await expect(chip).toContainText('-2');
+  await chip.click();
+  const card = page.locator('.weatherCard');
+  await card.locator('input').fill('toky');
+  await card.getByRole('button', { name: /Tokyo/ }).click();
+  await expect(chip).toContainText('Tokyo');
+  // A searched place may never reach the service that is meant for the device's own position.
+  expect(asked.filter((u) => /bigdatacloud/.test(u))).toHaveLength(1);
+  if (!(await card.isVisible())) await chip.click();
+  await card.getByRole('button', { name: 'Thunderstorm' }).click();
+  await expect(chip).toContainText('Thunderstorm');
+  await page.reload();
+  await waitState(page, 'MENU');
+  await expect(chip).toContainText('Thunderstorm');
+  expect(errors).toEqual([]);
+});
+
+test('stays playable when the weather services are down', async ({ page }) => {
+  await page.route(/bigdatacloud|open-meteo/, (r) => r.abort());
+  await page.goto('/');
+  await waitState(page, 'MENU');
+  await fullRun(page);
+});
+
+test('every camera draws in every weather', async ({ page }) => {
+  const errors = await boot(page);
+  await startRun(page);
+  await page.evaluate(() => window.__NIGHTLINE__.bot(true));
+  for (const view of ['chase', 'hood', 'cockpit', 'heli']) {
+    for (const kind of ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm']) {
+      const calls = await page.evaluate(async ([v, k]) => {
+        const n = window.__NIGHTLINE__;
+        n.weather(k!, k === 'clear' ? 30 : -20);
+        n.view(v!);
+        for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+        return n.counters().calls!;
+      }, [view, kind]);
+      expect(calls, `${view} ${kind}`).toBeGreaterThan(20);
+    }
+  }
+  // The key goes round all four and comes back.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('KeyC');
+  expect(errors).toEqual([]);
+  expect(await logged(page)).toEqual([]);
+});
+
+for (const worker of [true, false]) {
+  test(`sound is ready and falls silent on pause, ${worker ? 'with' : 'without'} a worker`, async ({ page }) => {
+    if (!worker) await page.addInitScript(() => Object.defineProperty(window, 'Worker', { value: undefined }));
+    const errors = await boot(page);
+    // A crash would end the run, and then there is nothing to pause.
+    await page.evaluate(() => window.__NIGHTLINE__.bot(true));
+    const sound = (): Promise<ReturnType<Hook['sound']>> => page.evaluate(() => window.__NIGHTLINE__.sound());
+    await startRun(page);
+    await expect.poll(sound, { timeout: 30_000 }).toEqual({ state: 'running', missing: 0, running: true, worker: false });
+    await page.keyboard.press('KeyP');
+    await expect.poll(async () => (await sound()).state).toBe('suspended');
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect.poll(async () => (await sound()).state).toBe('running');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect.poll(async () => (await sound()).state).toBe('suspended');
+    expect(errors).toEqual([]);
+  });
+}
 
 test('pauses when the tab is hidden, and counts back in', async ({ page }) => {
   await boot(page);
@@ -252,11 +343,13 @@ test('shows a helpful card without WebGL2', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
-test('memory stays flat over ten minutes, inside the draw budget', async ({ page }) => {
+test('memory stays flat over ten minutes, inside the draw budget of Medium', async ({ page }) => {
   await boot(page);
   await startRun(page);
   const r = await page.evaluate(async () => {
     const n = window.__NIGHTLINE__;
+    n.engine.quality.configure('medium', 'medium', 1);
+    n.weather('rain', -40);
     n.bot(true);
     const minute = async (): Promise<void> => {
       for (let i = 0; i < 60; i++) {
@@ -280,6 +373,33 @@ test('memory stays flat over ten minutes, inside the draw budget', async ({ page
   expect(r.b.geometries).toBe(r.a.geometries);
   expect(r.b.textures).toBe(r.a.textures);
   expect(r.b.programs).toBe(r.a.programs);
-  expect(r.calls).toBeLessThan(90);
-  expect(r.tris).toBeLessThan(120_000);
+  expect(r.calls).toBeLessThan(150);
+  expect(r.tris).toBeLessThan(300_000);
+});
+
+test('Low stays inside its draw budget in every district and view', async ({ page }) => {
+  await boot(page);
+  const worst = await page.evaluate(async () => {
+    const n = window.__NIGHTLINE__;
+    n.engine.quality.configure('low', 'low', 1);
+    const out = { calls: 0, triangles: 0 };
+    n.seed(5);
+    n.play();
+    n.bot(true);
+    for (const view of ['chase', 'hood', 'cockpit', 'heli']) {
+      n.view(view);
+      // Two minutes at speed go through all five districts.
+      for (let i = 0; i < 40; i++) {
+        n.step(180);
+        await new Promise((f) => requestAnimationFrame(f));
+        await new Promise((f) => requestAnimationFrame(f));
+        const c = n.counters();
+        out.calls = Math.max(out.calls, c.calls!);
+        out.triangles = Math.max(out.triangles, c.triangles!);
+      }
+    }
+    return out;
+  });
+  expect(worst.calls).toBeLessThan(90);
+  expect(worst.triangles).toBeLessThan(120_000);
 });

@@ -1,4 +1,6 @@
 import type { BaseState } from './StateMachine';
+import type { WeatherKind } from '../config/weather';
+import type { ViewSetting } from '../safety/SafeStorage';
 import type { VehicleKind } from '../config/vehicles';
 
 export type ComboBreakReason = 'timeout' | 'scrape' | 'barrier' | 'bump' | 'crash';
@@ -34,6 +36,9 @@ export interface GameEvents {
   gear: { gear: number; up: boolean };
   nitro: { on: boolean };
   drift: { on: boolean };
+  view: { view: ViewSetting };
+  weather: { kind: WeatherKind };
+  thunder: { km: number };
 }
 
 export type PauseReason = 'user' | 'hidden' | 'context';

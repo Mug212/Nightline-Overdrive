@@ -14,6 +14,7 @@ const REPLAN_EVERY = 4;
 const ENTER = 4;
 const LEAVE = 11;
 const CHANGE = 14;
+const MAX_CHANGE = 20;
 const HIT = 1000;
 const BRAKE_WITHIN = 2.4;
 
@@ -28,9 +29,12 @@ export class Bot {
   private tick = 0;
   /** blocked[lane * STEPS + step] */
   private blocked = new Uint8Array(LANES * STEPS);
-  private value = new Float64Array(LANES * (STEPS + CHANGE + 1));
+  private value = new Float64Array(LANES * (STEPS + MAX_CHANGE + 1));
   private path = new Float64Array(STEPS);
   private firstMove = 0;
+  /** Lane change length, stretched on slippery road. */
+  private leave = LEAVE;
+  private change = CHANGE;
 
   /** With useOncoming the bot also takes the oncoming lanes. */
   constructor(
@@ -48,7 +52,8 @@ export class Bot {
   drive(sim: Sim, out: DriveInput): void {
     if (this.tick++ % REPLAN_EVERY === 0) this.plan(sim);
     const goal = laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
-    out.steer = steerTo(goal, sim.player.d, sim.player.vl);
+    // Hold against the bend and the wind, as any driver would.
+    out.steer = clamp(steerTo(goal, sim.player.d, sim.player.vl) - sim.player.pull / TUNING.steer.lateralMax, -1, 1);
     out.throttle = true;
     out.brake = this.brake;
     out.nitro = false;
@@ -88,9 +93,12 @@ export class Bot {
 
   /** Cheapest line from here. Sets firstMove to the lane to head for right now. */
   private search(sim: Sim, brake: boolean): number {
+    const slow = 1 / (0.5 + 0.5 * sim.player.grip);
+    this.leave = Math.ceil(LEAVE * slow);
+    this.change = Math.min(MAX_CHANGE, Math.ceil(CHANGE * slow));
     this.predict(sim, brake);
     const V = this.value;
-    const W = STEPS + CHANGE + 1;
+    const W = STEPS + MAX_CHANGE + 1;
     V.fill(0);
     for (let k = STEPS - 1; k >= 0; k--) {
       for (let lane = 0; lane < LANES; lane++) {
@@ -109,7 +117,7 @@ export class Bot {
           const to = lane + side;
           if (to < 0 || to >= LANES) continue;
           // Going later costs slightly more, otherwise the bot waits until the gap has closed.
-          const cost = V[to * W + k + CHANGE]! + 0.3 + k * 0.006;
+          const cost = V[to * W + k + this.change]! + 0.3 + k * 0.006;
           if (cost < best && this.clear(lane, to, k)) {
             best = cost;
             go = to;
@@ -124,8 +132,8 @@ export class Bot {
   }
 
   private clear(from: number, to: number, k: number): boolean {
-    for (let i = 0; i < CHANGE && k + i < STEPS; i++) {
-      if (i < LEAVE && this.blocked[from * STEPS + k + i]) return false;
+    for (let i = 0; i < this.change && k + i < STEPS; i++) {
+      if (i < this.leave && this.blocked[from * STEPS + k + i]) return false;
       if (i >= ENTER && this.blocked[to * STEPS + k + i]) return false;
     }
     return true;
@@ -139,7 +147,7 @@ export class Bot {
     let v = p.v;
     for (let k = 0; k < STEPS; k++) {
       this.path[k] = s;
-      if (brake && k * DT < 1.2) v = Math.max(floor, v - TUNING.speed.brakeDecel * DT);
+      if (brake && k * DT < 1.5 / p.grip) v = Math.max(floor, v - TUNING.speed.brakeDecel * p.grip * DT);
       else if (v < cap) v += TUNING.speed.accel * (1 - (v / cap) ** 2) * DT;
       s += v * DT;
     }

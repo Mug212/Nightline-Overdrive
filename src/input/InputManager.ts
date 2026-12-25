@@ -5,7 +5,7 @@ import type { DriveInput } from '../sim/types';
 import { Tilt } from './Tilt';
 import { TouchControls } from './TouchControls';
 
-export type InputAction = 'confirm' | 'pause' | 'back';
+export type InputAction = 'confirm' | 'pause' | 'back' | 'view';
 
 const LEFT = ['ArrowLeft', 'KeyA'];
 const RIGHT = ['ArrowRight', 'KeyD'];
@@ -49,14 +49,18 @@ export class InputManager {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     const typing = target?.tagName === 'INPUT' || target?.tagName === 'SELECT';
-    if (typing) return;
+    if (typing) {
+      if (e.code === 'Escape') target.blur();
+      return;
+    }
     if (this.driving && GAME_KEYS.has(e.code)) {
       e.preventDefault();
       this.down.add(e.code);
       return;
     }
     if (e.repeat) return;
-    if (e.code === 'KeyP') this.onAction('pause');
+    if (e.code === 'KeyC') this.onAction('view');
+    else if (e.code === 'KeyP') this.onAction('pause');
     else if (e.code === 'Escape') this.onAction('back');
     else if ((e.code === 'Space' || e.code === 'Enter') && target?.tagName !== 'BUTTON') {
       e.preventDefault();
@@ -103,10 +107,11 @@ export class InputManager {
       gas ||= (b[7]?.value ?? 0) > 0.15;
       brake ||= (b[6]?.value ?? 0) > 0.15 || !!b[1]?.pressed;
       nitro ||= !!b[0]?.pressed || !!b[5]?.pressed;
-      const bits = (b[0]?.pressed ? 1 : 0) | (b[9]?.pressed ? 2 : 0) | (b[1]?.pressed ? 4 : 0);
+      const bits = (b[0]?.pressed ? 1 : 0) | (b[9]?.pressed ? 2 : 0) | (b[1]?.pressed ? 4 : 0) | (b[3]?.pressed ? 8 : 0);
       const pressed = bits & ~this.padButtons;
       this.padButtons = bits;
       if (pressed & 2) this.onAction('pause');
+      if (pressed & 8) this.onAction('view');
       if (!this.driving && pressed & 1) this.onAction('confirm');
       if (!this.driving && pressed & 4) this.onAction('back');
     }

@@ -1,3 +1,5 @@
+import type { WeatherKind } from '../config/weather';
+
 /** One set: 24 px grid, 1.75 stroke, round joins. */
 const PATHS = {
   left: 'M14.5 5 7.5 12l7 7',
@@ -9,9 +11,28 @@ const PATHS = {
   settings: 'M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9M15.2 5.3a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM8.8 14.3a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z',
   home: 'M4.5 11 12 4.5l7.5 6.5M6.5 9.8V19h11V9.8',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  back: 'M10.5 5.5 4 12l6.5 6.5M4.5 12H20',
+  camera: 'M4 8.2h3.4l1.5-2.4h6.2l1.5 2.4H20v10.3H4zM12 10.2a3.1 3.1 0 1 1 0 6.2 3.1 3.1 0 0 1 0-6.2z',
+  pin: 'M12 20.5c-3.8-4.3-5.8-7.4-5.8-10.2a5.8 5.8 0 0 1 11.6 0c0 2.8-2 5.9-5.8 10.2zM12 8.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2z',
+  search: 'M10.8 4.8a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15.3 15.3l4.4 4.4',
+  sun: 'M12 8.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
+  moon: 'M19.6 14.4A8 8 0 0 1 9.6 4.4a8 8 0 1 0 10 10z',
+  cloud: 'M7.2 18a3.9 3.9 0 0 1-.4-7.8 5.6 5.6 0 0 1 10.8-1 4.4 4.4 0 0 1-.4 8.8z',
+  rain: 'M7.2 14.4a3.7 3.7 0 0 1-.4-7.4 5.5 5.5 0 0 1 10.6-1 4.2 4.2 0 0 1-.4 8.4zM8.6 17.4l-1 3M12.6 17.4l-1 3M16.6 17.4l-1 3',
+  snow: 'M7.2 14.4a3.7 3.7 0 0 1-.4-7.4 5.5 5.5 0 0 1 10.6-1 4.2 4.2 0 0 1-.4 8.4zM8 17.6v.1M12 17.6v.1M16 17.6v.1M10 20.6v.1M14 20.6v.1',
+  fog: 'M4 7.5h11M8 11.5h12M4 15.5h12M9 19.5h8',
+  storm: 'M7.2 14.4a3.7 3.7 0 0 1-.4-7.4 5.5 5.5 0 0 1 10.6-1 4.2 4.2 0 0 1-.4 8.4M12.8 11.4l-2.7 4.8h3.8l-2.6 4.6',
+  dusk: 'M3.5 17.5h17M6.6 14.2a5.4 5.4 0 0 1 10.8 0M12 4.5v2.2M5.2 7.4l1.5 1.5M18.8 7.4l-1.5 1.5M7.5 20.5h9',
 } as const;
 
 export type IconName = keyof typeof PATHS;
+
+/** The right little picture for a sky. */
+export const skyIcon = (kind: WeatherKind, sunDeg: number): IconName =>
+  kind === 'clear' ? (sunDeg > 12 ? 'sun' : sunDeg > -7 ? 'dusk' : 'moon') : kind === 'cloudy' ? 'cloud' : kind;
+
+/** The bare outline, for drawing on a canvas. */
+export const iconPath = (name: IconName): string => PATHS[name];
 
 export const icon = (name: IconName): string =>
   `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;

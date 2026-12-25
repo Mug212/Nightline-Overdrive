@@ -7,6 +7,9 @@ import { Scoring } from '../../src/sim/Scoring';
 import { Sim } from '../../src/sim/Sim';
 import { LaneState, NULL_SINK, newInput, type SimSink, type Vehicle } from '../../src/sim/types';
 
+// These tests check geometry, so the road must not push the car sideways.
+TUNING.steer.curvePull = 0;
+
 /** An empty road with one car placed by hand. */
 const scene = (car: Partial<Vehicle>, sink: Partial<SimSink> = {}): { sim: Sim; car: Vehicle } => {
   const sim = new Sim({ ...NULL_SINK, ...sink });
@@ -78,6 +81,23 @@ describe('contact', () => {
     expect(scrapes).toBeGreaterThan(0);
     expect(broke).toBe('scrape');
   });
+  it('knocks add up to a wreck, and clean driving repairs the car', () => {
+    const sim = new Sim();
+    sim.traffic.step = () => {};
+    sim.player.hurt(0.5);
+    for (let i = 0; i < 60 * 10; i++) sim.step(newInput());
+    expect(sim.player.damage).toBeLessThan(0.4);
+    expect(sim.player.hurt(0.3)).toBe(false);
+    expect(sim.player.hurt(0.9)).toBe(true);
+  });
+  it('tucking in behind a truck fills nitro', () => {
+    const { sim } = scene({ s: 18, d: laneCentre(2), v: 200 * KMH });
+    sim.player.v = 200 * KMH;
+    sim.player.nitro = 0;
+    drive(sim, 120);
+    expect(sim.player.draft).toBeGreaterThan(0.5);
+    expect(sim.player.nitro).toBeGreaterThan(0.05);
+  });
   it('a slow nudge from behind is forgiven', () => {
     const { sim } = scene({ s: 5, d: laneCentre(2), v: 26 });
     sim.player.v = 27.5;
@@ -92,7 +112,7 @@ describe('contact', () => {
       expect(sim.player.crashed).toBe(true);
     }
   });
-  it('the barrier stops the car, breaks the combo, and never ends the run', () => {
+  it('the barrier stops the car and breaks the combo, and only long grinding wrecks it', () => {
     let broke = '';
     const sim = new Sim({ ...NULL_SINK, comboBreak: (r) => void (broke = r) });
     sim.traffic.step = () => {};
@@ -102,6 +122,8 @@ describe('contact', () => {
     expect(broke).toBe('barrier');
     expect(sim.player.crashed).toBe(false);
     expect(sim.player.d).toBeLessThan(7);
+    for (let i = 0; i < 600; i++) sim.step({ ...newInput(), steer: 1 });
+    expect(sim.player.crashed).toBe(true);
   });
   it('hugging the barrier still touches cars in the outer lane, so it is no safe farm', () => {
     const { sim } = scene({ s: 60, d: laneCentre(3) });

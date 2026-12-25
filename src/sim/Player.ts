@@ -1,11 +1,11 @@
 import { PLAYER_CAR } from '../config/vehicles';
-import { BARRIER_D } from '../config/road';
+import { BARRIER_D, curvatureAt } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { approach, clamp } from '../core/math';
 import type { DriveInput, SimSink } from './types';
 
 /** Top speed of each gear, km/h. */
-const GEARS = [72, 112, 156, 204, 258, 330];
+const GEARS = [72, 108, 146, 188, 232, 278, 330];
 const DOWNSHIFT_MARGIN = 14;
 
 export class Player {
@@ -43,6 +43,18 @@ export class Player {
   crashed = false;
   crashTime = 0;
 
+  /** Set by the weather: 1 is dry road, less is slippery. */
+  grip = 1;
+  /** Set by the weather: 0 calm to 1 storm. */
+  wind = 0;
+  /** Sideways push from the bend and the wind, m/s. */
+  pull = 0;
+  /** 0 to 1 while tucked in behind a vehicle. */
+  draft = 0;
+  /** 0 is a clean car, 1 is a wreck. */
+  damage = 0;
+  sinceTouch = 99;
+
   /** Set for one step whenever the car is rubbing the barrier. */
   touchedBarrier = false;
 
@@ -66,6 +78,8 @@ export class Player {
     this.nitro = TUNING.nitro.start;
     this.nitroOn = this.braking = this.drifting = this.crashed = false;
     this.nitroArmed = true;
+    this.draft = this.damage = this.pull = 0;
+    this.sinceTouch = 99;
     this.crashTime = this.shiftT = this.barrierTick = 0;
     this.gear = 1;
     while (this.gear < GEARS.length && kmh > GEARS[this.gear - 1]!) this.gear++;
@@ -80,6 +94,13 @@ export class Player {
 
   get kmh(): number {
     return this.v / KMH;
+  }
+
+  /** Returns true when the body has had enough. */
+  hurt(amount: number): boolean {
+    this.sinceTouch = 0;
+    this.damage = Math.min(1, this.damage + amount);
+    return this.damage >= 1;
   }
 
   addNitro(amount: number): void {
@@ -99,6 +120,10 @@ export class Player {
     if (this.crashed) {
       this.stepWreck(dt);
       return;
+    }
+    this.sinceTouch += dt;
+    if (this.sinceTouch > TUNING.collision.repairAfter) {
+      this.damage = Math.max(0, this.damage - TUNING.collision.repairPerSec * dt);
     }
     this.stepSteering(input, dt, sink);
     this.stepSpeed(input, dt, sink);
@@ -125,17 +150,26 @@ export class Player {
     this.driftAngle += this.driftV * dt;
     if (this.drifting) this.addNitro((D.nitroPerSec * dt * Math.abs(this.driftAngle)) / D.maxAngle);
 
-    const grip = TUNING.env.grip;
+    const grip = this.grip;
     const lowSpeed = Math.min(1, kmh / T.lateralFullKmh);
     const taper = 1 - T.highSpeedTaper * clamp((kmh - 200) / 110, 0, 1);
     const boost = this.drifting ? D.slideBoost : input.brake ? T.brakeBoost : 1;
-    const target = this.steer * T.lateralMax * lowSpeed * taper * boost * (0.5 + 0.5 * grip);
+    const target = this.steer * T.lateralMax * lowSpeed * taper * boost * (0.5 + 0.5 * grip) + this.sidePush(grip);
     const blend = 1 - Math.exp((-dt * grip) / T.response);
     const maxDelta = T.gripAccel * grip * dt;
     const dv = clamp((target - this.vl) * blend, -maxDelta, maxDelta);
     this.vl += dv;
     this.lateralAccel = dv / dt;
     this.d += this.vl * dt;
+  }
+
+  /** Bends throw the car outward and gusts shove it. Slippery roads make both worse. */
+  private sidePush(grip: number): number {
+    const T = TUNING.steer;
+    const bend = (-curvatureAt(this.s) * this.v * this.v * T.curvePull) / grip;
+    const gust = Math.sin(this.s * 0.011) * Math.sin(this.s * 0.0037 + 1.3);
+    this.pull = bend + this.wind * T.windPush * gust;
+    return this.pull;
   }
 
   private stepSpeed(input: DriveInput, dt: number, sink: SimSink): void {
@@ -158,7 +192,7 @@ export class Player {
     this.braking = input.brake;
     let a: number;
     if (input.brake) {
-      a = -T.brakeDecel * TUNING.env.grip * (this.drifting ? TUNING.drift.brakeScale : 1);
+      a = -T.brakeDecel * this.grip * (this.drifting ? TUNING.drift.brakeScale : 1);
       if (this.v <= floor) a = Math.min(2, (floor - this.v) / dt);
     } else if (this.nitroOn) {
       this.nitro = Math.max(0, this.nitro - N.burnPerSec * dt);
@@ -168,6 +202,7 @@ export class Player {
     } else if (input.throttle) {
       a = T.accel * (1 - Math.pow(this.v / cap, T.accelCurve));
       if (this.shiftT > 0) a *= 1 - T.shiftCutDepth;
+      a += this.draft * TUNING.draft.pull * Math.max(0, 1 - this.v / (cap * 1.08));
     } else {
       a = this.v > floor ? -T.coastDecel : 0;
     }
@@ -217,6 +252,7 @@ export class Player {
       this.rollV += side * outward * 0.12;
       this.barrierTick = 0.2;
       sink.scrape(side, outward > 5, true);
+      if (outward > 3) this.hurt(C.damageBarrier * Math.min(1, outward / 6));
     } else {
       this.vl = Math.min(outward, 0) * side;
       if (this.v > TUNING.speed.brakeFloorKmh * KMH) this.v -= C.barrierDragPerSec * dt;
@@ -275,8 +311,8 @@ export class Player {
     const B = TUNING.body;
     // Yaw follows the real path angle, exaggerated a little. Positive yaw points right.
     const path = Math.atan2(this.vl, Math.max(this.v, 18)) * B.yawGain;
-    this.yaw = path + this.driftAngle;
-    const rollTarget = -(this.vl * B.rollPerLateral + this.lateralAccel * B.rollPerAccel);
+    this.yaw = path + this.steer * B.yawLead + this.driftAngle;
+    const rollTarget = -(this.vl * B.rollPerLateral + this.lateralAccel * B.rollPerAccel) - curvatureAt(this.s) * this.v * this.v * B.curveLean;
     const pitchTarget = clamp(this.accel, -22, 22) * B.pitchPerAccel;
     this.stepSprings(rollTarget, pitchTarget, dt);
     this.heave = -Math.abs(this.roll) * 0.25 + Math.sin(this.s * 0.31) * B.heave + Math.sin(this.s * 0.173) * B.heave;

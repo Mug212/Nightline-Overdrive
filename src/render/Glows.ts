@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Points, ShaderMaterial } from 'three';
 import { BEND_PARS, bendUniforms } from './bend';
+import { OUT_PARS, output } from './output';
 
 const MAX = 256;
 
@@ -9,7 +10,7 @@ export class Glows {
   private pos = new BufferAttribute(new Float32Array(MAX * 3), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
   private col = new BufferAttribute(new Float32Array(MAX * 3), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
   private size = new BufferAttribute(new Float32Array(MAX), 1).setUsage(DynamicDrawUsage) as BufferAttribute;
-  private uniforms = { ...bendUniforms, uScale: { value: 500 }, uMin: { value: 3 } };
+  private uniforms = { ...bendUniforms, ...output, uScale: { value: 500 }, uMin: { value: 3 } };
   private n = 0;
 
   constructor() {
@@ -44,13 +45,13 @@ export class Glows {
             vCol = aColor * exp(-d * d * 0.0000052);
           }`,
         fragmentShader: /* glsl */ `
+          ${OUT_PARS}
           varying vec3 vCol;
           void main() {
             float r = length(gl_PointCoord - 0.5) * 2.0;
             float a = max(0.0, 1.0 - r);
             float g = a * a * a * 0.55 + smoothstep(0.34, 0.0, r) * 0.9;
-            gl_FragColor = vec4(vCol * g, g);
-            #include <colorspace_fragment>
+            gl_FragColor = vec4(nlAdd(vCol * g), g);
           }`,
       }),
     );

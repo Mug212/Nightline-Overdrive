@@ -13,8 +13,14 @@ export interface SimOptions {
   /** Holds difficulty at a fixed 0 to 1 instead of ramping with time. */
   fixedDifficulty?: number;
   startKmh?: number;
+  /** Metres down the road. */
+  startAt?: number;
   /** Menu scene: the car waits beside the road and only traffic moves. */
   parked?: boolean;
+  /** Weather: 1 is dry. */
+  grip?: number;
+  /** Weather: 0 calm to 1 storm. */
+  wind?: number;
 }
 
 /** On the lay-by outside the barrier, nose toward the camera. */
@@ -45,11 +51,13 @@ export class Sim {
     this.driveSide = opts.driveSide ?? this.driveSide;
     this.fixedDifficulty = opts.fixedDifficulty ?? -1;
     this.time = 0;
-    this.difficulty = Math.max(0, this.fixedDifficulty);
+    this.difficulty = this.fixedDifficulty >= 0 ? this.fixedDifficulty : TUNING.traffic.startDifficulty;
     this.traffic.reset();
     this.scoring.reset();
     const startLane = this.driveSide === 1 ? 2 : 1;
-    this.player.reset(0, laneCentre(startLane), opts.startKmh ?? TUNING.speed.openingKmh);
+    this.player.reset(opts.startAt ?? 0, laneCentre(startLane), opts.startKmh ?? TUNING.speed.openingKmh);
+    if (opts.grip !== undefined) this.player.grip = opts.grip;
+    if (opts.wind !== undefined) this.player.wind = opts.wind;
     this.oncoming = false;
     this.parked = this.traffic.parked = opts.parked ?? false;
     if (this.parked) this.player.park(PARKED_D, PARKED_YAW);
@@ -58,7 +66,10 @@ export class Sim {
   step(input: DriveInput): void {
     const p = this.player;
     this.time += STEP;
-    if (this.fixedDifficulty < 0) this.difficulty = clamp(this.time / TUNING.traffic.rampSeconds, 0, 1);
+    if (this.fixedDifficulty < 0) {
+      const T = TUNING.traffic;
+      this.difficulty = clamp(T.startDifficulty + ((1 - T.startDifficulty) * this.time) / T.rampSeconds, 0, 1);
+    }
 
     p.savePrev();
     for (const c of this.traffic.cars) {
@@ -74,7 +85,11 @@ export class Sim {
     this.traffic.step(STEP, this.time, p, this.driveSide, this.difficulty);
     if (p.crashed) return;
 
-    if (p.touchedBarrier) this.scoring.breakCombo('barrier', this.sink);
+    if (p.touchedBarrier) {
+      this.scoring.breakCombo('barrier', this.sink);
+      if (this.hurt(TUNING.collision.damageGrindPerSec * STEP, Math.sign(p.d))) return;
+    }
+    this.slipstream();
     // The oncoming half counts once the car's centre is over the line.
     this.oncoming = p.d * this.driveSide < 0;
     this.scoring.step(STEP, p.v * STEP, p.kmh, this.oncoming, this.sink);
@@ -84,6 +99,30 @@ export class Sim {
       if (p.crashed) return;
       this.nearMiss(c);
     }
+  }
+
+  /** Damage from knocks adds up. The last one ends the run. */
+  private hurt(amount: number, side: number): boolean {
+    const p = this.player;
+    if (!p.hurt(amount)) return false;
+    this.scoring.breakCombo('crash', this.sink);
+    p.crash(side || 1, 16);
+    this.sink.crash(p.kmh, false, 1);
+    return true;
+  }
+
+  /** Sitting in a vehicle's wake pulls the car along and feeds nitro. */
+  private slipstream(): void {
+    const p = this.player;
+    const D = TUNING.draft;
+    let tucked = false;
+    for (const c of this.traffic.cars) {
+      if (!c.active || c.dir !== 1 || Math.abs(c.d - p.d) > D.width) continue;
+      const room = c.s - c.halfL - p.s - p.halfL;
+      if (room > D.near && room < D.far) tucked = true;
+    }
+    p.draft = clamp(p.draft + (tucked ? STEP : -2 * STEP) / D.build, 0, 1);
+    if (p.draft > 0.5 && !p.nitroOn) p.addNitro(TUNING.nitro.draft * p.draft * STEP);
   }
 
   private nearMiss(c: Vehicle): void {
@@ -125,6 +164,7 @@ export class Sim {
       c.settled = true;
       this.scoring.breakCombo('scrape', this.sink);
       this.sink.scrape(side, hard, false);
+      this.hurt(hard ? C.damageHard : C.damageScrape, side);
       return;
     }
 
@@ -139,6 +179,7 @@ export class Sim {
       }
       this.scoring.breakCombo('bump', this.sink);
       this.sink.bump(rear);
+      if (!rear) this.hurt(C.damageBump, side);
       return;
     }
 

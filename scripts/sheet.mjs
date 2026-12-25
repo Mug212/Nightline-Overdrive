@@ -1,0 +1,92 @@
+// Many looks from one page load, on one contact sheet. Usage: node scripts/sheet.mjs <set> [quality]
+// ONLY=0,3 picks shots by number, W=1280 sets the width of each, OUT=before changes the file name.
+import { mkdirSync } from 'node:fs';
+import { N, play } from './lib.mjs';
+
+const [set = 'car', quality = 'high'] = process.argv.slice(2);
+mkdirSync('.shots', { recursive: true });
+/** w weather, at road position, v view, e fixed eye [x, y, z, look x, y, z, fov], k vehicle to show, steps, side */
+const day = ['clear', 38], gold = ['clear', 4, 0.15], rain = ['rain', -40], night = ['clear', -30];
+const SETS = {
+  car: [
+    { w: day, at: 1500, e: [1.7, 1.15, 4.6, 0.1, 0.55, 1.2, 40] },
+    { w: day, at: 1500, e: [-2.7, 0.95, -4.7, 0, 0.5, -1, 40] },
+    { w: day, at: 1500, e: [-5.2, 0.9, 0.2, 0, 0.6, 0, 46] },
+    { w: gold, at: 1500, e: [2.4, 0.7, -4.6, 0, 0.5, -0.8, 42] },
+    { w: rain, at: 200, e: [-2.9, 1.0, 4.0, 0, 0.55, 0.2, 45] },
+    { w: rain, at: 200, e: [0, 1.0, 5.4, 0, 0.65, 0, 38] },
+  ],
+  traffic: ['hatch', 'sedan', 'suv', 'van', 'semi', 'bus', 'police', 'sedan', 'suv'].map((k, i) => ({
+    w: i > 6 ? rain : day, at: 1500, k, e: i % 2 ? [-3.6, 1.3, -5.4, 0, 0.8, 0, 46] : [3.4, 1.4, 5.6, 0, 0.8, 0, 46], far: k === 'semi' ? 2.1 : k === 'bus' ? 1.7 : 1,
+  })),
+  tails: ['hatch', 'suv', 'van', 'semi', 'bus', 'police'].map((k) => ({ w: day, at: 1500, k, e: [-3.0, 1.7, 6.2, 0, 1, 0, 42], far: k === 'semi' ? 2.1 : k === 'bus' ? 1.7 : 1 })),
+  chase: [
+    { w: rain, at: 200 }, { w: day, at: 1500 }, { w: gold, at: 200 }, { w: night, at: 2900 }, { w: ['snow', -16], at: 6000 }, { w: ['fog', 9], at: 4400 },
+    { w: ['storm', -14], at: 1500 }, { w: ['cloudy', 30], at: 4400 }, { w: ['rain', 30], at: 2900 },
+  ],
+  docks: [
+    { w: day, at: 4700 }, { w: ['cloudy', 30], at: 5000 }, { w: rain, at: 4800 }, { w: gold, at: 5150 },
+  ],
+  cockpit: [
+    { w: rain, at: 200, v: 'cockpit' }, { w: day, at: 1500, v: 'cockpit' }, { w: gold, at: 200, v: 'cockpit', side: -1 }, { w: ['snow', -16], at: 6000, v: 'cockpit' },
+  ],
+  views: [
+    { w: rain, at: 200, v: 'hood' }, { w: rain, at: 200, v: 'cockpit' }, { w: rain, at: 200, v: 'heli' },
+    { w: day, at: 1500, v: 'hood' }, { w: day, at: 1500, v: 'cockpit' }, { w: day, at: 2900, v: 'heli' },
+    { w: gold, at: 200, v: 'cockpit', side: -1 }, { w: ['snow', -16], at: 6000, v: 'cockpit' }, { w: night, at: 200, v: 'heli' },
+  ],
+};
+const pick = process.env.ONLY?.split(',').map(Number);
+const shots = SETS[set].filter((_, i) => !pick || pick.includes(i));
+const cols = shots.length > 6 ? 3 : shots.length > 1 ? 2 : 1;
+const W = Number(process.env.W ?? (cols === 3 ? 640 : 800)), H = Math.round((W * 9) / 16);
+await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
+  const info = await page.evaluate(async ([n, shots, cols, q]) => {
+    const g = window[n], E = g.engine, R = E.render, gl = R.gl.domElement;
+    E.quality.configure(q, 'high', 2);
+    const sheet = document.createElement('canvas');
+    const w = innerWidth, h = innerHeight;
+    sheet.width = w * cols; sheet.height = h * Math.ceil(shots.length / cols);
+    const c2 = sheet.getContext('2d');
+    const update = R.camera.update;
+    const out = [];
+    // Off the clock: the sheet decides when a frame is drawn.
+    E.tick = () => {};
+    for (const [i, s] of shots.entries()) {
+      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.start(s.at); g.seed(s.seed ?? 11); g.difficulty(0.7);
+      E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
+      R.camera.update = update;
+      for (let k = 0; k < (s.steps ?? 700); k++) E.step();
+      for (let k = 0; k < 40; k++) { E.step(); R.draw(E.sim, 1, 1 / 60, false); }
+      let ox = E.sim.player.d, oz = 0;
+      if (s.k) {
+        // Put one vehicle beside the camera and hide the rest.
+        const car = E.sim.traffic.cars.find((c) => c.active);
+        E.sim.traffic.cars.forEach((c) => (c.active = c === car));
+        const spec = window.__kinds.indexOf(s.k);
+        Object.assign(car, { type: spec, d: 1.8, prevD: 1.8, s: E.sim.player.s + 16, prevS: E.sim.player.s + 16, dir: 1, yaw: 0, braking: false, paint: i % 8 });
+        car.halfL = window.__specs[spec].halfL; car.halfW = window.__specs[spec].halfW;
+        ox = 1.8; oz = -16;
+      }
+      if (s.e) {
+        const e = s.e, f = s.far ?? 1;
+        R.camera.update = () => {
+          const c = R.camera.cam;
+          c.position.set(ox + e[0] * f, e[1] * (f > 1 ? 1.5 : 1), oz + e[2] * f); c.up.set(0, 1, 0); c.lookAt(ox + e[3], e[4] * (f > 1 ? 1.8 : 1), oz + e[5]);
+          c.fov = e[6]; c.updateProjectionMatrix();
+        };
+      }
+      for (let k = 0; k < 3; k++) R.draw(E.sim, 1, 0.0001, false);
+      c2.drawImage(gl, (i % cols) * w, Math.floor(i / cols) * h, w, h);
+      const r = R.gl.info.render;
+      out.push(`${i}:${r.calls}c/${(r.triangles / 1000) | 0}k`);
+    }
+    sheet.style.cssText = 'position:fixed;inset:0;z-index:99999;width:auto;height:auto';
+    document.body.replaceChildren(sheet);
+    document.body.style.cssText = 'overflow:visible;position:static';
+    return { out, gpu: R.gpu, size: [sheet.width, sheet.height], errors: g.log.errors };
+  }, [N, shots, cols, quality]);
+  await page.setViewportSize({ width: info.size[0], height: info.size[1] });
+  await page.screenshot({ path: `.shots/${process.env.OUT ?? 'sheet'}-${set}-${quality}.png` });
+  console.log(info.gpu, info.out.join(' '), 'errors', info.errors, [...errors].slice(0, 4).join(' | ').slice(0, 1200));
+});

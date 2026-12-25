@@ -1,5 +1,9 @@
 import { TUNING } from '../config/tuning';
+import { VEHICLES } from '../config/vehicles';
 import type { GameEngine } from '../core/GameEngine';
+import { WEATHER, type WeatherKind } from '../config/weather';
+import { type View, VIEWS } from '../render/CameraRig';
+import { DISTRICT_LENGTH, ORDER } from '../render/World';
 import { errorLog } from '../safety/ErrorLog';
 import './dev.css';
 
@@ -24,8 +28,14 @@ export const installDevTools = (engine: GameEngine): void => {
     difficulty: (n?: number) => void (engine.runOptions.fixedDifficulty = n),
     side: (s: 1 | -1) => void (engine.runOptions.driveSide = s),
     bot: (on: boolean) => void (engine.autopilot = on),
+    /** Forces a sky. sunDeg is the height of the sun, azimuth 0 is straight ahead. */
+    weather: (kind: WeatherKind, sunDeg: number, azimuth = 0.5) => engine.forceWeather(kind, sunDeg, azimuth),
+    view: (v: View) => engine.setView(v),
+    /** Jumps down the road, for looking at one district. */
+    start: (s: number) => void (engine.runOptions.startAt = s),
     play: () => engine.play(),
     step: (n: number) => engine.advance(n),
+    sound: () => engine.sound.info,
     counters: () => ({
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
@@ -45,6 +55,8 @@ export const installDevTools = (engine: GameEngine): void => {
     },
   };
   (window as unknown as { __NIGHTLINE__: typeof api }).__NIGHTLINE__ = api;
+
+  Object.assign(window, { __kinds: VEHICLES.map((v) => v.kind), __specs: VEHICLES });
 
   // Local storage of tuning is deliberate: a tuned feel should survive a reload while testing.
   const saved = load();
@@ -91,6 +103,55 @@ const addTuneButton = (engine: GameEngine, counters: () => Record<string, unknow
   engine.bus.on('state', ({ to }) => (b.hidden = to !== 'MENU' && to !== 'RESULTS'));
 };
 
+/** Weather, time of day, place and camera, for looking at any combination without waiting for it. */
+const scenePanel = (engine: GameEngine): HTMLElement => {
+  const box = document.createElement('details');
+  box.open = true;
+  const head = document.createElement('summary');
+  head.textContent = 'scene';
+  box.appendChild(head);
+  const pick = (name: string, options: readonly string[], fn: (v: string) => void): HTMLSelectElement => {
+    const row = document.createElement('label'), sel = document.createElement('select');
+    for (const o of options) sel.add(new Option(o));
+    sel.onchange = () => {
+      fn(sel.value);
+      sel.blur();
+    };
+    row.append(name, sel);
+    box.appendChild(row);
+    return sel;
+  };
+  const LIVE_SKY = 'live';
+  const apply = (): void => {
+    if (sky.value === LIVE_SKY) engine.releaseWeather();
+    else engine.forceWeather(sky.value as WeatherKind, Number(sun.value), Number(way.value));
+  };
+  const sky = pick('weather', [LIVE_SKY, ...Object.keys(WEATHER)], apply);
+  const slide = (name: string, min: number, max: number, step: number, value: number): HTMLInputElement => {
+    const row = document.createElement('label'), input = document.createElement('input'), out = document.createElement('output');
+    Object.assign(input, { type: 'range', min, max, step });
+    input.value = out.textContent = String(value);
+    input.oninput = () => {
+      out.textContent = input.value;
+      if (sky.value === LIVE_SKY) sky.value = 'clear';
+      apply();
+    };
+    input.onchange = () => input.blur();
+    row.append(name, input, out);
+    box.appendChild(row);
+    return input;
+  };
+  const sun = slide('sun height', -40, 70, 1, 38);
+  const way = slide('sun side', -3.1, 3.1, 0.1, 0.5);
+  pick('district', ORDER, (v) => {
+    engine.runOptions.startAt = ORDER.findIndex((d) => d === v) * DISTRICT_LENGTH + 100;
+    if (engine.fsm.state !== 'MENU') engine.toMenu();
+    engine.play();
+  });
+  pick('camera', VIEWS, (v) => engine.setView(v as View));
+  return box;
+};
+
 const openPanel = (engine: GameEngine, counters: () => Record<string, unknown>): void => {
   const el = document.createElement('aside');
   el.className = 'dev';
@@ -129,6 +190,7 @@ const openPanel = (engine: GameEngine, counters: () => Record<string, unknown>):
     for (const f of refresh) f();
   });
   el.append(bar, body);
+  body.appendChild(scenePanel(engine));
 
   for (const g in LIVE) {
     const d = document.createElement('details');

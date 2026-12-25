@@ -1,0 +1,385 @@
+import { DoubleSide, type MeshDepthMaterial, MeshStandardMaterial } from 'three';
+import { bendable, bendDepth } from './bend';
+import { FAC, LEAF } from './GeoBuilder';
+import { MIRROR_PARS } from './uniforms';
+
+const f = (n: number): string => n.toFixed(1);
+const is = (n: number): string => `(st > ${f(n - 0.5)} && st < ${f(n + 0.5)})`;
+
+/** How far a point is outside the nearest leaf of a scattered layer. The second number tells the leaves apart. */
+const LEAF_PARS = /* glsl */ `
+  float lcHash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  vec2 lcLeaf(vec2 uv) {
+    vec2 c = floor(uv);
+    float a = lcHash(c), b = lcHash(c + 17.3);
+    vec2 q = fract(uv) - 0.5 + (vec2(a, b) - 0.5) * 0.3;
+    float s = sin(a * 6.2832), k = cos(a * 6.2832);
+    q = vec2(k * q.x - s * q.y, s * q.x + k * q.y);
+    return vec2(length(vec2(q.x * 1.9, q.y)) - 0.5, b);
+  }`;
+
+/**
+ * Cuts a square card into a cluster of leaves, or the lower edge of a skirt into branches.
+ * grid is the number of leaves across: many up close, few far away, where small ones would only flicker.
+ */
+const leafCut = (uv: string, kind: string, grid: string): string => /* glsl */ `
+  float lk = ${kind};
+  float leafTone = 0.5;
+  if (lk >= ${f(LEAF.NEEDLE)}) {
+    float comb = abs(fract(${uv}.x * 1.5 + lk * 7.0) - 0.5) * 2.0;
+    float twig = abs(fract(${uv}.x * 5.5 + ${uv}.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
+    if (${uv}.y > 0.60 + 0.24 * comb + 0.16 * twig) discard;
+  } else if (lk >= ${f(LEAF.CARD)}) {
+    // Two layers, so the gaps in one are mostly filled by the other.
+    vec2 la = lcLeaf(${uv} * ${grid} + lk * 31.0), lb = lcLeaf(${uv}.yx * ${grid} * 0.83 + lk * 57.0);
+    leafTone = la.x < 0.0 ? 0.35 + 0.65 * la.y : 0.5 * lb.y;
+    if (min(la.x, lb.x) > 0.0 || length(${uv}) > 0.80 + 0.2 * lb.y) discard;
+  }`;
+
+/** Shadow version: leaves throw the shadow of leaves, not of squares. */
+export const leafDepth = (): MeshDepthMaterial =>
+  bendDepth('leaf', 'attribute vec4 aFac; varying vec4 vFac;', 'vFac = aFac;', `varying vec4 vFac; ${LEAF_PARS}`, leafCut('vFac.xy', 'vFac.w', '3.4'));
+
+/**
+ * One material draws the whole roadside. The face style picks what the fragment becomes: a curtain
+ * wall with rooms behind the glass, a shop front, corrugated steel, water or a sign.
+ */
+export const worldMaterial = (): MeshStandardMaterial => {
+  const mat = bendable(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), {
+    key: 'world',
+    lamps: 'wall',
+    flat: true,
+    vertexPars: 'attribute vec4 aFac; varying vec4 vFac; varying vec3 vFacN;',
+    vertexColor: 'vFac = aFac; vFacN = normal;',
+    fragmentPars: /* glsl */ `
+      varying vec4 vFac;
+      varying vec3 vFacN;
+      uniform sampler2D uAtlas;
+      vec3 wGlow;
+      float wSnowTop, wPud, wDamp;
+      ${MIRROR_PARS}
+
+      // A lit room behind the glass: walls, floor, ceiling lamp, furniture shapes and curtains.
+      vec3 room(vec2 fr, vec3 dir, vec2 id, float seed, vec2 size) {
+        vec3 o = vec3(fr * size, 0.0);
+        float depth = 4.2;
+        vec3 inv = 1.0 / (dir + vec3(0.0001));
+        vec3 far = max((vec3(0.0) - o) * inv, (vec3(size, depth) - o) * inv);
+        float t = min(min(far.x, far.y), far.z);
+        vec3 h = o + dir * t;
+        float r1 = nlHash(id * 1.7 + seed), r2 = nlHash(id * 2.3 + seed + 4.0);
+        vec3 tint = mix(vec3(1.0, 0.66, 0.36), vec3(1.0, 0.82, 0.60), r1);
+        if (r2 > 0.82) tint = vec3(0.72, 0.86, 1.0);
+        vec3 wall = mix(vec3(0.62, 0.55, 0.46), vec3(0.42, 0.46, 0.50), r2);
+        float shade = t == far.z ? 0.85 : (t == far.y ? (h.y > 0.5 * size.y ? 1.25 : 0.35) : 0.6);
+        // Something dark standing against the back wall.
+        if (t == far.z && h.y < size.y * (0.25 + 0.35 * r1) && fract(h.x * 0.45 + r2) < 0.55) shade *= 0.35;
+        float lamp = exp(-length(h - vec3(size.x * 0.5, size.y, depth * 0.45)) * 0.42);
+        vec3 c = wall * shade * tint * (0.35 + 1.6 * lamp);
+        float curtain = step(1.0 - 0.30 * r1, abs(fr.x - 0.5) * 2.0);
+        return mix(c, tint * 0.42, curtain * step(0.35, r2));
+      }
+
+      // A shop: strip lights, tiled floor, stocked shelves on three walls, and sometimes somebody.
+      vec3 shop(vec2 fr, vec3 dir, vec2 id, float r) {
+        vec3 size = vec3(4.68, 2.56, 4.6);
+        vec3 o = vec3(fr * size.xy, 0.0);
+        vec3 inv = 1.0 / (dir + vec3(0.0001));
+        vec3 far = max(-o * inv, (size - o) * inv);
+        float t = min(min(far.x, far.y), far.z);
+        vec3 h = o + dir * t;
+        vec3 tint = r > 0.72 ? vec3(0.80, 0.92, 1.0) : (r > 0.46 ? vec3(1.0, 0.90, 0.74) : vec3(1.0, 0.74, 0.46));
+        vec3 c;
+        if (t == far.y) {
+          float strip = step(abs(fract(h.z * 0.62) - 0.5), 0.10) * step(abs(h.x - size.x * 0.5), size.x * 0.42);
+          c = h.y > 1.0 ? tint * (0.42 + 2.6 * strip) : tint * (0.20 + 0.05 * step(0.5, fract(h.x * 1.2)));
+        } else {
+          vec2 w = t == far.z ? h.xy : h.zy;
+          float row = floor(w.y / 0.5), yy = fract(w.y / 0.5);
+          float col = floor(w.x / 0.19 + row * 3.7);
+          vec2 key = vec2(col, row) + r * 50.0;
+          vec3 hue = 0.28 + 0.72 * fract(nlHash(key) * vec3(7.0, 11.0, 5.0));
+          float item = step(yy, 0.38 + 0.48 * nlHash(key + 9.0)) * step(row, 3.5) * step(0.08, yy);
+          c = tint * mix(vec3(0.40), hue * 0.72, item);
+          c *= t == far.z ? 1.0 : 0.72;
+          c *= 0.55 + 0.45 * step(0.08, yy);
+        }
+        float tp = (1.2 + r * 1.4) / dir.z;
+        vec3 m = o + dir * tp;
+        float mx = m.x - size.x * (0.2 + 0.6 * nlHash(id + 7.0));
+        float who = step(abs(mx), 0.23 - 0.10 * smoothstep(1.15, 1.42, m.y)) * step(m.y, 1.42) + step(length(vec2(mx, m.y - 1.58)), 0.115);
+        if (who > 0.5 && tp < t && fract(r * 13.0) > 0.35) c *= 0.14;
+        return c;
+      }`,
+    surface: /* glsl */ `
+      wGlow = vec3(0.0);
+      wPud = wDamp = 0.0;
+      float st = vFac.z;
+      vec2 uv = vFac.xy;
+      float seed = vFac.w;
+      float dist = length(vNlP - cameraPosition);
+      highp float along = uS - vNlP.z, slow = uSlow - vNlP.z;
+      // Taken here, because a rate of change inside a branch forces the card to run every branch.
+      vec2 uvx = dFdx(uv), uvy = dFdy(uv);
+      vec2 fw = max(abs(uvx) + abs(uvy), vec2(0.0001));
+      // The line of sight in the wall's own axes: along it, up, and into the building.
+      vec3 axis = abs(vFacN.x) > 0.5 ? vec3(0.0, 0.0, -sign(vFacN.x)) : vec3(sign(vFacN.z), 0.0, 0.0);
+      vec3 dir = normalize(vec3(vNlP.x, vNlP.y * uFlip, vNlP.z) - vec3(cameraPosition.x, cameraPosition.y * uFlip, cameraPosition.z));
+      vec3 local = vec3(dot(dir, axis), dir.y, max(-dot(dir, vFacN), 0.02));
+      wSnowTop = uSnow * smoothstep(0.55, 0.9, vFacN.y) * step(st, 11.5) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
+      if (${is(FAC.OFFICE)} || ${is(FAC.FLATS)} || ${is(FAC.TOWER)}) {
+        vec2 cell = ${is(FAC.OFFICE)} ? vec2(3.0, 3.7) : (${is(FAC.TOWER)} ? vec2(1.7, 3.9) : vec2(3.6, 3.15));
+        vec4 win = ${is(FAC.OFFICE)} ? vec4(0.05, 0.95, 0.24, 0.90) : (${is(FAC.TOWER)} ? vec4(0.03, 0.97, 0.05, 0.96) : vec4(0.26, 0.74, 0.27, 0.80));
+        vec2 g = uv / cell;
+        vec2 id = floor(g), fr = fract(g);
+        vec2 w = fw / cell;
+        vec2 e0 = clamp((fr - win.xz) / w + 0.5, 0.0, 1.0) * clamp((win.yw - fr) / w + 0.5, 0.0, 1.0);
+        float area = (win.y - win.x) * (win.w - win.z);
+        float blur = smoothstep(0.25, 0.75, max(w.x, w.y));
+        float glass = mix(e0.x * e0.y, area, blur);
+        // Weathered wall: broad stains, fine grain, and a line at each floor.
+        float grime = nlNoise(uv * vec2(0.35, 0.09) + seed * 9.0) * 0.6 + nlNoise(uv * 1.9 + seed) * 0.4;
+        diffuseColor.rgb *= 0.66 + 0.55 * grime;
+        diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.05, 0.0, abs(fr.y - 0.06)) * (1.0 - blur);
+        if (${is(FAC.FLATS)}) {
+          float brick = step(0.5, seed);
+          vec2 b = vec2(uv.x * 4.2 + 0.5 * floor(uv.y * 13.0), uv.y * 13.0);
+          vec2 bf = fract(b);
+          float joint = max(step(bf.x, 0.06), step(bf.y, 0.14));
+          diffuseColor.rgb *= mix(1.0, mix(0.82 + 0.3 * nlHash(floor(b)), 1.25, joint), brick * exp(-dist * 0.03));
+          // Balconies on some columns.
+          float bal = step(0.66, nlHash(vec2(id.x, seed * 31.0)));
+          float rail = bal * step(fr.y, 0.24) * step(0.10, fr.x) * step(fr.x, 0.90);
+          float bars = max(step(abs(fract(uv.x * 6.0) - 0.5), 0.13), step(0.205, fr.y));
+          vec3 balcony = mix(diffuseColor.rgb * 0.38, vec3(0.055, 0.06, 0.065), bars * exp(-dist * 0.018));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(balcony, vec3(0.30), step(fr.y, 0.035)), rail * (1.0 - blur) * 0.92);
+          glass *= 1.0 - rail;
+        }
+        float r = nlHash(id + seed * 57.0);
+        float floorOn = step(0.78, nlHash(vec2(id.y, seed * 91.0)));
+        float rate = ${is(FAC.FLATS)} ? 0.25 : mix(0.13, 0.66, floorOn);
+        float lit = step(1.0 - rate, r);
+        vec3 inside = vec3(0.30, 0.22, 0.14);
+        if (dist < 190.0 && lit > 0.5) {
+          vec2 q = clamp((fr - win.xz) / (win.yw - win.xz), 0.0, 1.0);
+          inside = mix(room(q, local, id, seed, cell * (win.yw - win.xz)), inside, smoothstep(120.0, 190.0, dist));
+        }
+        inside *= 0.7 + 0.9 * nlHash(id * 3.1 + seed);
+        // Reveal: the top and one side of each opening sit in shadow.
+        float reveal = 1.0 - 0.55 * smoothstep(0.10, 0.0, win.w - fr.y) * (1.0 - blur);
+        // Mullions down the middle of wide panes.
+        float mull = ${is(FAC.TOWER)} ? 0.0 : step(abs(fr.x - 0.5), 0.018) * (1.0 - blur);
+        glass *= 1.0 - mull;
+        vec3 pane = mix(vec3(0.20, 0.26, 0.31), vec3(0.34, 0.33, 0.30), seed) * (0.75 + 0.5 * r);
+        diffuseColor.rgb = mix(diffuseColor.rgb, pane * reveal, glass);
+        roughnessFactor = mix(0.92, 0.07 + 0.10 * r, glass);
+        metalnessFactor = glass * 0.88;
+        wGlow += inside * glass * reveal * mix(lit, rate, blur) * uNight * 1.15;
+      } else if (${is(FAC.SHED)}) {
+        // The seed also says what the steel is: 0 a factory wall, 2 a freight container, 4 a roller door, 6 welded plates.
+        float sort = floor(seed * 0.5), sd = seed - sort * 2.0;
+        float fade = exp(-dist * 0.022);
+        float bays = sort < 0.5 ? 2.6 : sort < 1.5 ? 3.6 : 0.0;
+        float rib = smoothstep(0.30, 0.55, abs(fract(uv.x * bays) - 0.5) * 2.0);
+        // Rust and soot run down from the top edge in thin streaks.
+        float run = nlNoise(vec2(uv.x * 2.3, uv.y * 0.10) + sd * 70.0) * 0.55 + nlNoise(vec2(uv.x * 7.0, uv.y * 0.22) + sd * 30.0) * 0.45;
+        float stain = smoothstep(0.52, 0.80, run);
+        vec3 rust = vec3(0.15, 0.065, 0.03);
+        diffuseColor.rgb *= mix(1.0, 0.74 + 0.40 * rib, fade * step(0.5, bays));
+        diffuseColor.rgb *= 0.78 + 0.36 * nlNoise(uv * vec2(0.5, 0.16) + sd * 9.0);
+        roughnessFactor = 0.55;
+        metalnessFactor = 0.3;
+        if (sort < 0.5) {
+          // Sheets overlap every few metres, a concrete foot, and a band of old glass high up.
+          vec2 cut = abs(vec2(fract(uv.x / 6.0) - 0.5, fract(uv.y / 3.1) - 0.5)) * vec2(6.0, 3.1);
+          diffuseColor.rgb *= 1.0 - 0.28 * fade * max(step(2.93, cut.x), step(1.50, cut.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rust, stain * 0.55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.20, 0.19) * (0.7 + 0.5 * run), step(uv.y, 1.15));
+          vec2 pane = vec2(uv.x / 1.25, (uv.y - 5.25) / 0.62);
+          vec2 pw = fw / vec2(1.25, 0.62), pf = fract(pane), id = floor(pane);
+          float glass = step(0.0, pane.y) * step(pane.y, 2.0) * step(0.18, abs(fract(uv.x / 12.0) - 0.5) * 2.0);
+          vec2 e0 = clamp((pf - 0.05) / pw + 0.5, 0.0, 1.0) * clamp((0.95 - pf) / pw + 0.5, 0.0, 1.0);
+          glass *= mix(e0.x * e0.y, 0.8, smoothstep(0.3, 0.8, max(pw.x, pw.y)));
+          float r = nlHash(id + sd * 57.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.25, 0.26) * (0.6 + 0.6 * r), glass);
+          roughnessFactor = mix(roughnessFactor, 0.16 + 0.3 * r, glass);
+          metalnessFactor = mix(metalnessFactor, 0.6, glass);
+          wGlow += vec3(1.0, 0.72, 0.40) * glass * (0.10 + 0.55 * step(0.45, r)) * uNight;
+        } else if (sort < 1.5) {
+          bool side = abs(vFacN.x) > 0.5;
+          float L = side ? 12.2 : 2.44;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.02, smoothstep(0.9, 2.5, uv.y));
+          if (side) {
+            // One of the brands from the billboards, as white paint on the steel.
+            vec2 at = vec2((uv.x - 1.2) / 2.9, (uv.y - 0.2) / 2.16);
+            if (at.x > 0.02 && at.x < 0.98 && at.y > 0.02 && at.y < 0.98 && sd > 0.3) {
+              float n = floor(nlHash(vec2(sd * 91.0, 3.0)) * 8.0);
+              vec2 k2 = vec2(0.25 / 2.9, 0.2 / 2.16), o2 = vec2(mod(n, 4.0) * 0.25, 0.6 - floor(n / 4.0) * 0.2);
+              vec3 board = textureLod(uAtlas, o2 + vec2(0.006, 0.006), 0.0).rgb;
+              vec3 off = abs(textureGrad(uAtlas, o2 + at * vec2(0.25, 0.2), uvx * k2, uvy * k2).rgb - board);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60), smoothstep(0.10, 0.35, max(off.r, max(off.g, off.b))) * 0.85);
+            }
+          } else {
+            // Doors: a gap in the middle and four locking bars.
+            float bar = min(min(abs(uv.x - 0.38), abs(uv.x - 0.86)), min(abs(uv.x - 1.58), abs(uv.x - 2.06)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34), step(bar, 0.03));
+            diffuseColor.rgb *= 1.0 - 0.75 * step(abs(uv.x - 1.22), 0.025);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, rust, stain * 0.42);
+          float edge = min(min(uv.x, L - uv.x), min(uv.y, 2.56 - uv.y));
+          diffuseColor.rgb *= 1.0 - 0.55 * step(edge, 0.13) * step(abs(vFacN.y), 0.5);
+        } else if (sort < 2.5) {
+          diffuseColor.rgb *= 0.70 + 0.45 * abs(fract(uv.y * 5.5) - 0.5) * 2.0;
+          diffuseColor.rgb = mix(diffuseColor.rgb, rust, stain * 0.3);
+        } else {
+          // Weld lines, and streaks under the rim.
+          float weld = max(step(0.985, fract(uv.y / 2.2)), step(0.994, fract(uv.x / 2.9 + 0.5 * floor(uv.y / 2.2))));
+          diffuseColor.rgb *= 1.0 - 0.25 * weld * fade;
+          diffuseColor.rgb = mix(diffuseColor.rgb, rust, stain * 0.38);
+        }
+      } else if (${is(FAC.SIGN)}) {
+        vec3 t = textureGrad(uAtlas, uv, uvx, uvy).rgb;
+        diffuseColor.rgb = t * 0.8;
+        roughnessFactor = 0.6;
+        wGlow += t * (seed * mix(0.12, 1.0, uNight));
+      } else if (${is(FAC.SHOP)}) {
+        vec2 cell = vec2(5.2, 4.2);
+        vec2 g = vec2(uv.x / cell.x, uv.y / cell.y);
+        vec2 id = vec2(floor(g.x), 0.0), fr = vec2(fract(g.x), g.y);
+        float r = nlHash(id + seed * 41.0);
+        vec2 px = fw / cell;
+        vec2 e0 = clamp((fr - vec2(0.05, 0.09)) / px + 0.5, 0.0, 1.0) * clamp((vec2(0.95, 0.70) - fr) / px + 0.5, 0.0, 1.0);
+        float pane = e0.x * e0.y;
+        float open = step(0.24, r);
+        float shutter = (1.0 - open) * pane;
+        // Door frame and glazing bars.
+        float bars = max(step(abs(fr.x - 0.34), 0.008), step(abs(fr.x - 0.60), 0.008)) + step(abs(fr.y - 0.56), 0.008) * step(0.34, fr.x) * step(fr.x, 0.60);
+        float glass = pane * open * (1.0 - min(bars, 1.0) * smoothstep(90.0, 30.0, dist));
+        diffuseColor.rgb = mix(diffuseColor.rgb * 0.8, vec3(0.05), glass);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26) * (0.55 + 0.6 * abs(fract(uv.y * 7.0) - 0.5) * 2.0), shutter);
+        roughnessFactor = mix(0.85, 0.08, glass);
+        metalnessFactor = 0.0;
+        if (glass > 0.01) {
+          vec3 mean = (r > 0.72 ? vec3(0.80, 0.92, 1.0) : (r > 0.46 ? vec3(1.0, 0.90, 0.74) : vec3(1.0, 0.74, 0.46))) * 0.40;
+          vec2 q = clamp((fr - vec2(0.05, 0.09)) / vec2(0.90, 0.61), 0.0, 1.0);
+          vec3 in_ = dist < 130.0 ? mix(shop(q, local, id, r), mean, smoothstep(60.0, 130.0, dist)) : mean;
+          wGlow += in_ * glass * mix(0.16, 0.92, uNight);
+        }
+        // Fascia board: a plain colour with the name of the shop on it, lit from above.
+        float fascia = step(0.74, fr.y) * step(fr.y, 0.96);
+        if (fascia > 0.5) {
+          float k = floor(nlHash(id + seed * 13.0) * 6.0);
+          vec3 board = k < 1.0 ? vec3(0.045, 0.05, 0.06) : k < 2.0 ? vec3(0.20, 0.03, 0.03) : k < 3.0 ? vec3(0.03, 0.09, 0.07) : k < 4.0 ? vec3(0.03, 0.05, 0.13) : k < 5.0 ? vec3(0.42, 0.38, 0.31) : vec3(0.13, 0.08, 0.045);
+          vec2 at = vec2((fr.x - 0.5) * cell.x / 2.3 + 0.5, (fr.y - 0.74) / 0.22);
+          float n = floor(nlHash(id + seed * 23.0) * 16.0);
+          if (at.x > 0.03 && at.x < 0.97 && r > 0.1) {
+            vec2 tile = vec2(mod(n, 4.0) * 0.25, 0.3 - floor(n / 4.0) * 0.1) + at * vec2(0.25, 0.1);
+            vec2 k2 = vec2(0.25 / 2.3, 0.1 / (0.22 * cell.y));
+            vec3 name = textureGrad(uAtlas, tile, uvx * k2, uvy * k2).rgb;
+            float ink = smoothstep(0.08, 0.35, max(name.r, max(name.g, name.b)));
+            board = mix(board, mix(name, vec3(0.92), 0.35), ink);
+            wGlow += name * ink * uNight * 0.9 * open;
+          }
+          diffuseColor.rgb = board;
+          wGlow += board * uNight * 0.22 * open;
+          roughnessFactor = 0.6;
+        }
+      } else if (${is(FAC.BEACON)}) {
+        wGlow += diffuseColor.rgb * 6.0 * uNight * (0.35 + 0.65 * step(0.5, fract(uTime * 0.55 + seed)));
+      } else if (${is(FAC.GROUND)}) {
+        float n = nlNoise(vec2(vNlP.x, slow) * 0.346667) * 0.6 + nlNoise(vec2(vNlP.x, along) * 2.56) * 0.4;
+        diffuseColor.rgb *= 0.6 + 0.8 * n;
+        // Water stands in the dips of paved ground. Soil drinks it.
+        wPud = seed * smoothstep(0.46, 0.55, n);
+        wDamp = seed * uWet * (1.0 - uSnow);
+        // Close up: stones in the asphalt, or lumps in the snow and the ruts of whoever drove here.
+        float closeUp = smoothstep(34.0, 6.0, dist);
+        float stones = nlNoise(vec2(vNlP.x * 24.0, along * 23.893333)) * 0.6 + nlNoise(vec2(vNlP.x * 9.0, along * 8.96)) * 0.4;
+        float lumps = nlNoise(vec2(vNlP.x * 1.9, along * 1.92)) * 0.55 + stones * 0.2 * closeUp + n * 0.35;
+        float rut = seed * smoothstep(0.30, 0.10, abs(abs(abs(vNlP.x) - 11.4) - 0.8) + (lumps - 0.5) * 0.12) * step(abs(vNlP.x), 15.5);
+        vec3 snow = vec3(0.72, 0.76, 0.82) * (0.74 + 0.36 * lumps);
+        snow = mix(snow, vec3(0.40, 0.42, 0.45) * (0.7 + 0.5 * stones), rut * 0.75);
+        diffuseColor.rgb *= 1.0 + (stones - 0.5) * 0.7 * closeUp;
+        wSnowTop = 0.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.55 - 0.18 * wPud, uWet), snow, uSnow * 0.94);
+        roughnessFactor = mix(0.95, 0.40, wDamp * (0.4 + 0.6 * wPud));
+      } else if (${is(FAC.WATER)}) {
+        roughnessFactor = 0.16;
+        metalnessFactor = 0.75;
+        diffuseColor.rgb = vec3(0.10, 0.14, 0.18);
+      } else if (${is(FAC.METAL)}) {
+        roughnessFactor = 0.5;
+        metalnessFactor = 0.7;
+      } else if (${is(FAC.LAMP)}) {
+        wGlow += diffuseColor.rgb * mix(0.03, 1.0, uNight) * seed;
+      } else if (${is(FAC.CONCRETE)}) {
+        float n = nlNoise(vec2(uv.x * 0.7, uv.y * 0.22) + seed) * 0.6 + nlNoise(uv * 6.0) * 0.4;
+        diffuseColor.rgb *= 0.68 + 0.55 * n;
+        // Rain streaks run down from every joint.
+        diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.55, 0.8, nlNoise(vec2(uv.x * 3.0, uv.y * 0.2) + seed * 3.0));
+        diffuseColor.rgb *= mix(1.0, 0.68, uWet);
+        roughnessFactor = mix(0.95, 0.45, uWet);
+      }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.80, 0.86), wSnowTop * 0.92);
+      roughnessFactor = mix(roughnessFactor, 0.95, wSnowTop);`,
+    normal: /* glsl */ `
+      if (${is(FAC.WATER)}) {
+        highp vec2 p = vec2(vNlP.x, uSlow - vNlP.z);
+        vec2 rip = vec2(nlNoise(p * 0.6 + uTime * 0.8), nlNoise(p * 0.546667 - uTime * 0.7 + 8.0)) - 0.5;
+        normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.22, 0.0, rip.y * 0.22, 0.0)).xyz);
+      }`,
+    emissive: /* glsl */ `
+      totalEmissiveRadiance += wGlow;
+      if (uRefl > 0.0 && wDamp > 0.02 && dist < 110.0) {
+        float up = max((cameraPosition.y - vNlP.y) / dist, 0.0);
+        float amount = uRefl * wDamp * (0.02 + 0.98 * pow(1.0 - up, 5.0)) * mix(0.42, 0.92, wPud) * smoothstep(110.0, 70.0, dist);
+        totalEmissiveRadiance += nlMirror(vec2(vNlP.x, along), dist, uWet * mix(0.5, 1.0, wPud), wPud) * amount;
+        diffuseColor.rgb *= 1.0 - amount * 0.7;
+      }`,
+  });
+  mat.shadowSide = DoubleSide;
+  return mat;
+};
+
+/** Trees, scrub and hills. Kept apart because their pixels may be thrown away. */
+export const leafMaterial = (): MeshStandardMaterial => {
+  const mat = bendable(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), {
+    key: 'leaf',
+    lamps: 'wall',
+    flat: true,
+    vertexPars: 'attribute vec4 aFac; varying vec4 vFac; varying vec3 vFacN;',
+    vertexColor: 'vFac = aFac; vFacN = normal;',
+    fragmentPars: `varying vec4 vFac; varying vec3 vFacN; ${LEAF_PARS}`,
+    surface: /* glsl */ `
+      vec2 uv = vFac.xy;
+      float seed = vFac.w;
+      float dist = length(vNlP - cameraPosition);
+      float grid = dist < 18.0 ? 5.6 : dist < 45.0 ? 3.2 : 1.8;
+      ${leafCut('uv', 'seed', 'grid')}
+      float n;
+      if (lk >= ${f(LEAF.NEEDLE)}) {
+        // Branches run down and out, with darker gaps between them.
+        n = 0.35 + 0.65 * abs(fract(uv.x * 5.5 + uv.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
+        n *= 0.7 + 0.6 * nlNoise(vec2(uv.x * 9.0, uv.y * 14.0) + lk * 20.0);
+      } else if (lk >= ${f(LEAF.CARD)}) {
+        n = mix(0.25 + 1.0 * leafTone, 0.75, smoothstep(30.0, 110.0, dist));
+      } else {
+        n = nlNoise(vec2(vNlP.x * 5.0 + vNlP.y * 3.1, vNlP.y * 4.2 - (uS - vNlP.z) * 5.12));
+      }
+      diffuseColor.rgb *= 0.5 + 0.9 * n;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.55, 0.62), uSnow * smoothstep(0.05, 0.6, vFacN.y) * (0.45 + 0.5 * n));`,
+    emissive: /* glsl */ `
+      if (seed < 0.5) {
+        // Ragged silhouettes: thin the edge of each clump.
+        float edge = abs(dot(normal, normalize(vViewPosition)));
+        float r = nlNoise(vec2(vNlP.x * 9.0 + vNlP.y * 7.0, (vNlP.z - uS) * 8.96 - vNlP.y * 6.0));
+        if (edge < 0.62 * r * smoothstep(90.0, 30.0, dist)) discard;
+      }`,
+  });
+  mat.shadowSide = DoubleSide;
+  return mat;
+};

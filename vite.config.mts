@@ -2,6 +2,7 @@ import { rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { CONFIG } from './src/config/config.ts';
 
 /** Modes: development, web, single, playtest. Portal builds join in Phase 6. */
 export default defineConfig(({ command, mode }) => {
@@ -22,17 +23,27 @@ export default defineConfig(({ command, mode }) => {
         attrs: {
           name: 'claude:search',
           content:
-            'A playable 3D night highway racing game, early grey-box playtest. Steer a fast car through two-way traffic, pass close to score near misses, build a combo and fire nitro. Dark blue city, amber street lamps, lime buttons. An endless traffic racer with keyboard, gamepad and touch controls and a live tuning panel.',
+            'A playable 3D night highway racing game, playtest build. Steer a fast red sports car through two-way traffic, pass close to score near misses, build a combo and fire nitro. Wet city streets with neon shop signs, a cable bridge, docks and a pine park, under the real weather and time of day of the player. Chase, bonnet, cockpit and news helicopter cameras, engine sound, keyboard, gamepad and touch controls and a live tuning panel.',
         },
         injectTo: 'head',
       },
     ],
   };
+  const warnIt: Plugin = {
+    name: 'nightline-weather-licence',
+    apply: 'build',
+    closeBundle: () => {
+      if (CONFIG.weather.provider !== 'open_meteo_free') return;
+      const line = '!'.repeat(78);
+      console.warn(`\n${line}\n  DO NOT PUBLISH THIS BUILD WITH ADS OR PURCHASES.\n  It uses the free Open-Meteo service, which is for non-commercial use only.\n  Set up examples/weather-proxy, then set weather.provider to 'custom_proxy'\n  in src/config/config.ts.\n${line}\n`);
+    },
+  };
   return {
     base: './',
     define: { __DEV_TOOLS__: JSON.stringify(command === 'serve' || mode === 'playtest') },
-    plugins: oneFile ? [viteSingleFile({ removeViteModuleLoader: true }), nameIt, ...(mode === 'playtest' ? [describeIt] : [])] : [],
-    server: { port: 5173, strictPort: false },
+    plugins: mode === 'web' ? [warnIt] : oneFile ? [viteSingleFile({ removeViteModuleLoader: true }), nameIt, ...(mode === 'playtest' ? [describeIt] : [])] : [],
+    // A build must not reload the page someone is playing on.
+    server: { port: 5173, strictPort: false, watch: { ignored: ['**/dist/**', '**/.shots/**', '**/test-results/**'] } },
     build: {
       outDir,
       target: 'es2022',

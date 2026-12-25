@@ -1,0 +1,206 @@
+import {
+  BackSide, BoxGeometry, DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget, Color,
+} from 'three';
+import type { Atmosphere } from './Atmosphere';
+import { OUT_PARS, output } from './output';
+import { DRAW, world } from './uniforms';
+
+const FRAG = /* glsl */ `
+  ${OUT_PARS}
+  uniform vec3 uTop, uLow, uGlow, uSun, uSunCol;
+  uniform float uNight, uFlash, uCloud, uTime, uHeading, uMoon, uFlip, uSkyline, uHaze;
+  uniform sampler2D uNoise;
+  varying vec3 vDir;
+  float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float vn(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r; }
+  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+
+  // One layer of distant towers: height per column, windows as a lit grid.
+  vec4 skyline(float az, float y, float cols, float tall, float seed, vec3 body) {
+    float u = az * cols;
+    float id = floor(u), f = u - id;
+    float r = h21(vec2(id, seed));
+    float cluster = smoothstep(0.25, 0.8, vn(vec2(id * 0.11, seed + 3.0)));
+    float top = tall * (0.18 + r * r * (0.35 + 1.0 * cluster));
+    float gap = step(0.04 + 0.16 * h21(vec2(id, seed + 9.0)), f);
+    if (y > top * gap || y < 0.0) return vec4(0.0);
+    vec2 w = vec2(f * (5.0 + floor(r * 6.0)), y * 900.0 / (cols / 60.0));
+    vec2 c = floor(w);
+    vec2 g = abs(fract(w) - 0.5);
+    float lit = step(0.62, h21(c + id * 17.0 + seed)) * step(g.x, 0.32) * step(g.y, 0.3);
+    vec3 warm = mix(vec3(1.0, 0.62, 0.30), vec3(0.75, 0.85, 1.0), step(0.75, h21(vec2(id, 5.0))));
+    vec3 col = body + warm * lit * uNight * 0.30;
+    // Aviation light on the tallest.
+    if (r > 0.8 && y > top - 0.0035 && abs(f - 0.5) < 0.12) col += vec3(1.2, 0.05, 0.03) * uNight * (0.4 + 0.6 * step(0.5, fract(uTime * 0.6 + r * 7.0)));
+    return vec4(col, 1.0);
+  }
+
+  void main() {
+    vec3 d = normalize(vDir);
+    d.y *= uFlip;
+    float c = cos(uHeading), s = sin(uHeading);
+    vec3 q = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
+    float up = max(d.y, 0.0);
+    vec3 col = mix(uLow, uTop, 1.0 - exp(-up * 4.2));
+    float sd = max(dot(d, uSun), 0.0);
+    float day = 1.0 - uNight;
+    float clear = 1.0 - smoothstep(0.35, 0.95, uCloud);
+    col += uGlow * (pow(sd, 6.0) * 0.55 + pow(sd, 48.0) * 1.4);
+    // The disc needs a really open sky. Behind cloud it is only a brighter patch.
+    col += uSunCol * day * clear * clear * clear * (smoothstep(0.99955, 0.9998, sd) * 40.0 + pow(sd, 900.0) * 3.0);
+
+    // Clouds on a flat ceiling, lit from the sun's side and, at night, by the city below.
+    vec2 cp = q.xz / (d.y + 0.12) * 1.15 + uTime * 0.004;
+    // Two sizes of cloud. Nothing below the horizon needs any.
+    float n = d.y > 0.0 ? fbm(cp) * 0.72 + (0.55 * vn(cp * 2.7 + 4.0) + 0.3 * vn(cp * 6.1) + 0.12 * vn(cp * 13.0)) * 0.28 : 0.0;
+    float lo = mix(0.62, 0.12, uCloud);
+    float mask = smoothstep(lo, lo + 0.34, n) * smoothstep(0.0, 0.10, d.y);
+    float body = smoothstep(lo, 0.95, n);
+    vec3 lit = mix(uLow * 1.15 + uSunCol * day * (0.30 + 0.5 * pow(sd, 3.0)) * (0.35 + 0.65 * clear), uLow * 1.5, uNight);
+    vec3 dark = mix(uTop, uLow, 0.45) * mix(0.72, 0.8, uNight);
+    vec3 cc = mix(lit, dark, body * 0.85);
+    // Lightning lives inside the cloud, on one side of the sky.
+    cc += uFlash * vec3(0.7, 0.8, 1.1) * (0.25 + 1.6 * pow(max(dot(q, normalize(vec3(-0.5, 0.25, -0.8))), 0.0), 5.0)) * (0.4 + n);
+
+    // Behind closed cloud there are neither stars nor a moon to work out.
+    if (uNight * clear > 0.004) {
+      vec3 sp = floor(d * 190.0);
+      float r = h21(sp.xy + sp.z * 31.7);
+      vec3 sf = fract(d * 190.0) - 0.5;
+      float star = step(0.9965, r) * smoothstep(0.35, 0.05, length(sf)) * smoothstep(0.05, 0.4, d.y);
+      col += star * uNight * clear * (0.5 + 0.9 * h21(sp.yz)) * vec3(0.85, 0.92, 1.0);
+      // The moon with its real phase.
+      vec3 md = normalize(vec3(-0.30, 0.34, -0.88));
+      vec3 mx = normalize(cross(vec3(0, 1, 0), md)), my = cross(md, mx);
+      vec2 mp = vec2(dot(d, mx), dot(d, my)) / 0.020;
+      float mr = length(mp);
+      if (mr < 1.0 && dot(d, md) > 0.0) {
+        float z = sqrt(1.0 - mr * mr);
+        float a = (uMoon - 0.5) * 6.28318;
+        float light = smoothstep(-0.05, 0.12, mp.x * sin(a) + z * cos(a));
+        col += uNight * clear * smoothstep(1.0, 0.88, mr) * (light * 1.7 + 0.012) * vec3(1.0, 0.96, 0.88) * (0.78 + 0.22 * vn(mp * 3.0 + 7.0));
+      }
+      col += uNight * clear * 0.05 * exp(-mr * 0.35) * vec3(0.7, 0.8, 1.0);
+    }
+    col = mix(col, cc, mask * (0.55 + 0.45 * uCloud));
+
+    if (uSkyline > 0.5 && d.y < 0.13) {
+      float az = atan(q.x, -q.z) / 6.28318;
+      vec3 haze = uLow + uGlow * pow(sd, 6.0) * 0.5;
+      vec4 far = skyline(az + 0.013, d.y + 0.004, 420.0, 0.075, 11.0, mix(haze * 0.72, haze, 0.35));
+      col = mix(col, mix(far.rgb, haze, clamp(0.35 + uHaze, 0.0, 1.0)), far.a);
+      vec4 near = skyline(az, d.y + 0.004, 250.0, 0.055, 47.0, haze * mix(0.42, 0.34, uNight));
+      col = mix(col, mix(near.rgb, haze, clamp(0.12 + uHaze, 0.0, 1.0)), near.a);
+    }
+    // The horizon sinks into the same haze the road fades to.
+    col = mix(col, uLow * mix(0.94, 0.85, uNight) + uGlow * pow(sd, 6.0), smoothstep(0.05 + uHaze * 0.35, -0.01, d.y));
+    gl_FragColor = vec4(nlOut(col), 1.0);
+  }`;
+
+/** The dome, and the small scene that gets baked into reflections on paint and glass. */
+export class Sky {
+  readonly mesh: Mesh;
+  private uniforms;
+  private envScene = new Scene();
+  private envSky: Mesh;
+  private strips: Mesh[] = [];
+  private walls: Mesh[] = [];
+  private ground: Mesh;
+  private pmrem: PMREMGenerator;
+  private target: WebGLRenderTarget | null = null;
+
+  constructor(gl: WebGLRenderer, private air: Atmosphere) {
+    this.uniforms = {
+      ...output,
+      uTop: { value: air.top }, uLow: { value: air.low }, uGlow: { value: air.glow }, uSun: { value: air.sunDir }, uSunCol: { value: air.sunCol },
+      uNight: { value: 1 }, uFlash: world.uFlash, uNoise: world.uNoise, uCloud: { value: 1 }, uTime: world.uTime, uHeading: { value: 0 }, uMoon: { value: 0.3 },
+      uFlip: world.uFlip, uSkyline: { value: 1 }, uHaze: { value: 0 }, uRes: { value: new Vector2() },
+    };
+    const vertexShader = /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        // Rotation only, pinned to the far plane.
+        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+        gl_Position = p.xyww;
+      }`;
+    const mat = new ShaderMaterial({ uniforms: this.uniforms, vertexShader, // Both sides, because the mirrored pass turns the dome inside out.
+      fragmentShader: FRAG, side: DoubleSide, depthWrite: false });
+    this.mesh = new Mesh(new SphereGeometry(10, 32, 20), mat);
+    this.mesh.frustumCulled = false;
+    // Drawn after everything solid, so hidden sky costs nothing.
+    this.mesh.renderOrder = DRAW.SKY;
+
+    this.pmrem = new PMREMGenerator(gl);
+    const envMat = new ShaderMaterial({
+      uniforms: { ...this.uniforms, uSkyline: { value: 0 }, uFlip: { value: 1 } },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: FRAG, side: BackSide, depthWrite: false,
+    });
+    this.envSky = new Mesh(new SphereGeometry(40, 32, 20), envMat);
+    this.ground = new Mesh(new BoxGeometry(60, 0.1, 60), new MeshBasicMaterial());
+    this.ground.position.y = -3;
+    this.envScene.add(this.envSky, this.ground);
+    // The street itself: without walls to mirror, paint shows open sky down to the ground and looks like plastic.
+    for (const [x, h, z, l] of [[-19, 11, -10, 50], [20, 9, -30, 34], [20, 14, 8, 30], [-20, 7, 26, 22], [20, 6, 32, 16]] as const) {
+      const m = new Mesh(new BoxGeometry(4, h, l), new MeshBasicMaterial());
+      m.position.set(x, h / 2 - 3, z);
+      this.walls.push(m);
+      this.envScene.add(m);
+    }
+    // Street lights and shop fronts, so paint has something long and warm to reflect at night.
+    for (const [x, y, z, w, h, l] of [
+      [7, 9, -14, 1.2, 0.3, 5], [-7, 9, 4, 1.2, 0.3, 5], [7, 9, 18, 1.2, 0.3, 5],
+      [-16.8, 0.6, -8, 0.4, 2.6, 18], [17.8, 0.8, 8, 0.4, 2.8, 20], [-16.6, 6, 18, 0.4, 5, 7], [17.6, 7, -18, 0.4, 5, 7],
+    ] as const) {
+      const m = new Mesh(new BoxGeometry(w, h, l), new MeshBasicMaterial());
+      m.position.set(x, y, z);
+      this.strips.push(m);
+      this.envScene.add(m);
+    }
+    // The first bake would otherwise stop everything until this one shader is ready.
+    gl.compile(this.envScene, new PerspectiveCamera());
+  }
+
+  setHeading(h: number): void {
+    this.uniforms.uHeading.value = h;
+  }
+
+  update(): void {
+    this.uniforms.uNight.value = this.air.night;
+    this.uniforms.uCloud.value = this.air.look.cloud;
+    this.uniforms.uMoon.value = this.air.moonPhase;
+    this.uniforms.uHaze.value = Math.min(1, world.uFogD.value * 95);
+  }
+
+  /** Bakes the current sky. Call when the weather changes, never every frame. */
+  bake(scene: Scene): void {
+    this.update();
+    const n = world.uNight.value;
+    const warm = [6.5, 6.5, 6.5, 0.55, 0.4, 0.35, 0.3];
+    this.strips.forEach((m, i) => {
+      const c = (m.material as MeshBasicMaterial).color;
+      if (i === 5 || i === 6) c.setRGB(0.55, 0.75, 1);
+      else c.setRGB(1, 0.6, 0.28);
+      c.multiplyScalar(warm[i]! * n);
+      m.visible = n > 0.02;
+    });
+    const day = 1 - this.air.night;
+    this.walls.forEach((m, i) => {
+      const c = (m.material as MeshBasicMaterial).color;
+      c.setRGB(0.20, 0.155, 0.125).lerp(new Color(0.17, 0.18, 0.2), (i % 3) / 2).multiplyScalar(0.12 + day * (0.55 + 0.6 * this.air.look.sun));
+    });
+    (this.ground.material as MeshBasicMaterial).color
+      .copy(new Color(this.air.look.snow > 0.5 ? '#6b7078' : '#1a1c20'))
+      .multiplyScalar(0.12 + 0.9 * (1 - this.air.night));
+    const flash = world.uFlash.value;
+    world.uFlash.value = 0;
+    output.uScreen.value = 0;
+    const next = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { size: 128, position: new Vector3(0, 0, 0) });
+    world.uFlash.value = flash;
+    output.uScreen.value = 1;
+    scene.environment = next.texture;
+    this.target?.dispose();
+    this.target = next;
+  }
+}

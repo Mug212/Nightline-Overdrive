@@ -16,7 +16,9 @@ const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: numb
   const sim = new Sim(sink);
   const bot = new Bot(false);
   const input = newInput();
-  sim.reset(seed, { driveSide: side, fixedDifficulty: difficulty });
+  // A third of the seeds each on dry, wet and snowy road. The slippery ones also get a storm wind.
+  const weather = seed % 3;
+  sim.reset(seed, { driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
   bot.reset(sim);
   let kmh = 0;
   for (let i = 0; i < SECONDS * 60; i++) {
