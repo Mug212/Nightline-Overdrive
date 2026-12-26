@@ -16,6 +16,7 @@ import { CameraRig } from './CameraRig';
 import { Cars } from './Cars';
 import { Cockpit, REAR_VIEW } from './Cockpit';
 import type { DashInfo } from './dashArt';
+import { Events, tunnelDepth } from './Events';
 import { Glows } from './Glows';
 import { GroundLight } from './GroundLight';
 import { Jets } from './Jets';
@@ -58,6 +59,9 @@ export class GameRenderer {
   private signs!: Signs;
   private road!: RoadMesh;
   private world!: World;
+  private events!: Events;
+  /** How far the eye has got used to the dark of a tunnel, 0 to 1. */
+  private dim = 0;
   private cars!: Cars;
   private cockpit!: Cockpit;
   private sun = new DirectionalLight('#ffffff', 1);
@@ -113,13 +117,14 @@ export class GameRenderer {
     world.uAtlas.value = this.signs.texture;
     this.road = new RoadMesh();
     this.world = new World(7);
+    this.events = new Events(this.world.material, this.world.depth);
     const sh = this.sun.shadow;
     Object.assign(sh.camera, { left: -26, right: 26, top: 78, bottom: -20, near: 1, far: 260 });
     // Always on, faded or left empty where shadows are off: switching it would rebuild every shader mid-run.
     this.sun.castShadow = true;
     sh.bias = -0.0006;
     sh.normalBias = 0.05;
-    this.scene.add(this.sun, this.sun.target, this.road.mesh, this.world.group, this.sky.mesh, this.precip.rain, this.precip.snow);
+    this.scene.add(this.sun, this.sun.target, this.road.mesh, this.world.group, this.events.group, this.sky.mesh, this.precip.rain, this.precip.snow);
     this.setWeather('rain', -40, 0.6, 0);
     this.prepare();
   }
@@ -354,7 +359,12 @@ export class GameRenderer {
     ambient.uAmbTop.value.copy(air.low).lerp(air.top, 0.35).multiplyScalar(soft);
     ambient.uAmbLow.value.copy(air.low).multiplyScalar(0.35 * soft);
     this.scene.environmentIntensity = lerp(0.9, 1.35, air.night);
-    output.uExposure.value = air.exposure;
+    // Eyes take a moment to open up in a tunnel, and the way out is a flash of white by day.
+    const depth = tunnelDepth(-6);
+    this.dim += (clamp(depth / 30, 0, 1) - this.dim) * Math.min(1, dt * (depth > 0 ? 2.2 : 1.6));
+    const day = 1 - air.night;
+    output.uExposure.value = air.exposure * (1 + this.dim * day * 0.9);
+    world.uTubeCol.value.setRGB(1, 0.8, 0.56).multiplyScalar(world.uPulse.value * lerp(1.7, 1.35, air.night));
   }
 
   /** The houses across the street would leave the parked car in the shade for half the day. */
@@ -405,7 +415,9 @@ export class GameRenderer {
     this.glows.begin();
     this.cars.stretch = camera.reducedMotion ? 0 : this.over;
     camera.over = this.over;
+    const heli = camera.view === 'heli' && !onMenu && !p.crashed;
     this.cars.parade = this.fresh;
+    this.events.update(sim.traffic, this.glows, s, sim.driveSide, 1250, heli, this.fresh);
     this.fresh = false;
     this.cars.update(p, sim.traffic.cars, alpha, this.time, dt);
     this.lampGlows(s);
@@ -422,7 +434,6 @@ export class GameRenderer {
     this.emit(sim, x, dt);
     this.particles.update(dt, p.v);
     camera.update(p, alpha, dt, onMenu);
-    const heli = camera.view === 'heli' && !onMenu && !p.crashed;
     // The same lamp from above lights the car in the garage.
     // The car on show is lit by day too, because the street around it can lie in shade.
     world.uChop.value = onMenu && camera.showroom ? 1.1 + 0.4 * world.uNight.value : heli ? 2.4 * world.uNight.value : 0;
@@ -445,7 +456,7 @@ export class GameRenderer {
     const strength = clamp((this.air.sunPower - SHADOW_SUN) * 2.5, 0, 1);
     this.sun.shadow.intensity = strength;
     gl.shadowMap.needsUpdate = map && (strength > 0 || !this.shadowReady);
-    this.world.shaded = this.cars.shaded = this.road.mesh.receiveShadow = strength > 0;
+    this.events.shaded = this.world.shaded = this.cars.shaded = this.road.mesh.receiveShadow = strength > 0;
     this.shadowReady = true;
     const fov = (camera.cam.fov * Math.PI) / 180;
     this.glows.setViewport(this.px.y, fov);
@@ -472,6 +483,7 @@ export class GameRenderer {
     const first = Math.floor((s - 20) / LAMP_SPACING);
     for (let k = first; k < first + 15; k++) {
       const side = k % 2 === 0 ? 1 : -1;
+      if (tunnelDepth(s - (k + 0.5) * LAMP_SPACING) > 0) continue;
       this.glows.add(side * LAMP_X, LAMP_Y + 0.06, s - (k + 0.5) * LAMP_SPACING, 1, 0.58, 0.24, size, 0.75 * night * beat);
     }
   }

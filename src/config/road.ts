@@ -5,6 +5,16 @@ export const HALF_ROAD = (LANE_W * LANES) / 2;
 /** The barrier is close on purpose: a wide shoulder would be a safe place to farm near misses. */
 export const BARRIER_D = HALF_ROAD + 0.6;
 
+/** Length of one piece of roadside, m. Tunnels begin and end where a piece does. */
+export const CHUNK_LENGTH = 160;
+/** What stands beside the road, in turn. */
+export type District = 'downtown' | 'midtown' | 'bridge' | 'industrial' | 'park';
+export const ORDER: readonly District[] = ['downtown', 'midtown', 'bridge', 'industrial', 'park'];
+/** Pieces in one district: about 1.4 km. */
+const RUN = 9;
+export const DISTRICT_LENGTH = RUN * CHUNK_LENGTH;
+export const districtOf = (slot: number): District => ORDER[Math.floor(Math.max(0, slot) / RUN) % ORDER.length]!;
+
 export const laneCentre = (lane: number): number => (lane - (LANES - 1) / 2) * LANE_W;
 
 /**

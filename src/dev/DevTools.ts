@@ -4,7 +4,7 @@ import { type CarId, CARS, type Region, VEHICLES } from '../config/vehicles';
 import type { GameEngine } from '../core/GameEngine';
 import { WEATHER, type WeatherKind } from '../config/weather';
 import { type View, VIEWS } from '../render/CameraRig';
-import { DISTRICT_LENGTH, ORDER } from '../render/World';
+import { DISTRICT_LENGTH, ORDER } from '../config/road';
 import { errorLog } from '../safety/ErrorLog';
 import './dev.css';
 

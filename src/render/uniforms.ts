@@ -21,6 +21,8 @@ const noiseTexture = (): DataTexture => {
 /** Where a street lamp hangs over the road, and how high. */
 export const LAMP_X = BARRIER_D - 2.15;
 export const LAMP_Y = 9.0;
+/** The tunnel: half its width, its height, and where its lamps hang. */
+export const TUBE = { half: 8.75, high: 5.75, lampX: 3.6, lampY: 5.3 } as const;
 /** Vehicles whose light and shadow the road shader draws. */
 export const ROAD_CARS = 10;
 
@@ -62,6 +64,9 @@ export const world = {
   /** Lamps, signs and windows, times this. They beat with the music in OVERDRIVE. */
   uPulse: { value: 1 },
   uAtlas: { value: null as Texture | null },
+  /** World z of the near and the far mouth of the tunnel, and the colour of its lamps. */
+  uTunnel: { value: new Vector2(-1e5, 1e5) },
+  uTubeCol: { value: new Color() },
 };
 
 /** The mirrored world for wet ground. Must be empty while that picture itself is being drawn. */
@@ -145,7 +150,21 @@ uniform float uFlash;
 uniform float uRain;
 uniform float uChop;
 uniform float uPulse;
+uniform highp vec2 uTunnel;
+uniform vec3 uTubeCol;
 varying highp vec3 vNlP;
+
+// How far a spot is inside the tunnel, m. Negative outside, also beside it and on its roof.
+float nlDeep(highp vec3 p) {
+  return min(min(uTunnel.x - p.z, p.z - uTunnel.y), min(${TUBE.half.toFixed(2)} - abs(p.x), ${TUBE.high.toFixed(2)} - abs(p.y)) * 1000.0);
+}
+// Its two rows of lamps, as two long lines of light.
+vec3 nlTube(highp vec3 p, vec3 n) {
+  vec2 a = vec2(${TUBE.lampX.toFixed(2)} - p.x, ${(TUBE.lampY + 0.1).toFixed(2)} - p.y), b = vec2(-${TUBE.lampX.toFixed(2)} - p.x, a.y);
+  float e = max(dot(n.xy, a), 0.0) / (dot(a, a) + 0.4) + max(dot(n.xy, b), 0.0) / (dot(b, b) + 0.4);
+  float wave = 0.78 + 0.22 * cos((uS - p.z - 5.0) * 0.6283185);
+  return uTubeCol * (e * 3.4 * wave + 0.26);
+}
 
 float nlHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -187,7 +206,8 @@ void nlLamp(float k, vec3 p, vec3 n, vec3 v, float rough, inout vec3 diff, inout
 // only the lamps on its own side reach it.
 vec3 nlWallLight(vec3 p, vec3 n) {
   vec3 diff = vec3(0.0);
-  if (uNight > 0.01) {
+  if (nlDeep(p) > 0.0) diff = nlTube(p, n);
+  else if (uNight > 0.01) {
     // On each side they stand two spacings apart, on the left one spacing later.
     float side = p.x > 0.0 ? 1.0 : -1.0;
     highp float t = (uS - p.z) / ${(LAMP_SPACING * 2).toFixed(1)} - 0.5 + 0.25 * side;
@@ -218,7 +238,18 @@ void nlLights(vec3 p, vec3 n, vec3 v, float rough, out vec3 diff, out vec3 spec)
   highp float s = uS - p.z;
   float k = floor(s / ${LAMP_SPACING.toFixed(1)});
   float f = s / ${LAMP_SPACING.toFixed(1)} - k;
-  if (uNight > 0.01) {
+  if (nlDeep(p) > 0.0) {
+    diff = nlTube(p, n);
+    // The strips themselves, mirrored in paint and glass: they run over the car as it goes.
+    vec3 r = reflect(-v, n);
+    if (r.y > 0.04) {
+      highp vec2 h = p.xz + r.xz * ((${TUBE.lampY.toFixed(2)} - p.y) / r.y);
+      float soft = 0.10 + rough * 1.6;
+      float row = smoothstep(0.24 + soft, 0.2, abs(abs(h.x) - ${TUBE.lampX.toFixed(2)}));
+      float on = smoothstep(3.0 + soft * 2.0, 2.9, abs(fract((uS - h.y) / 10.0) - 0.5) * 10.0);
+      spec = uTubeCol * (row * on * 14.0 / (1.0 + rough * 26.0));
+    }
+  } else if (uNight > 0.01) {
     nlLamp(k, p, n, v, rough, diff, spec);
     nlLamp(k + (f > 0.5 ? 1.0 : -1.0), p, n, v, rough, diff, spec);
     diff *= uNight;

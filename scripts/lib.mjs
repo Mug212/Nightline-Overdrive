@@ -46,8 +46,10 @@ export const play = async (o, work) => {
     if (o.wait !== false) {
       // A page that broke while loading never reaches the menu, so say why at once.
       const broken = page.waitForEvent('pageerror', { timeout: 45000 }).then((e) => { throw e; }, () => new Promise(() => {}));
-      const ready = page.waitForFunction((n) => window[n]?.state().state === 'MENU', N, { timeout: 45000 }).catch((e) => {
+      const ready = page.waitForFunction((n) => window[n]?.state().state === 'MENU', N, { timeout: 45000 }).catch(async (e) => {
         console.error('no menu. Messages so far:', [...errors]);
+        const at = page.evaluate((n) => [document.visibilityState, document.body.innerText.slice(0, 160), window[n]?.state(), window[n]?.engine.render.contextLost, performance.getEntriesByType('resource').length], N);
+        console.error('stuck at:', JSON.stringify(await Promise.race([at.catch(String), new Promise((r) => setTimeout(r, 4000, 'the page does not answer'))])));
         throw e;
       });
       await Promise.race([ready, broken]);

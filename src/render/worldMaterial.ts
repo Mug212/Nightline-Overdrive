@@ -130,7 +130,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
       vec3 axis = abs(vFacN.x) > 0.5 ? vec3(0.0, 0.0, -sign(vFacN.x)) : vec3(sign(vFacN.z), 0.0, 0.0);
       vec3 dir = normalize(vec3(vNlP.x, vNlP.y * uFlip, vNlP.z) - vec3(cameraPosition.x, cameraPosition.y * uFlip, cameraPosition.z));
       vec3 local = vec3(dot(dir, axis), dir.y, max(-dot(dir, vFacN), 0.02));
-      wSnowTop = uSnow * smoothstep(0.55, 0.9, vFacN.y) * step(st, 11.5) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
+      wSnowTop = uSnow * step(nlDeep(vNlP), 0.0) * smoothstep(0.55, 0.9, vFacN.y) * step(st, 11.5) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
       if (${is(FAC.OFFICE)} || ${is(FAC.FLATS)} || ${is(FAC.TOWER)}) {
         vec2 cell = ${is(FAC.OFFICE)} ? vec2(3.0, 3.7) : (${is(FAC.TOWER)} ? vec2(1.7, 3.9) : vec2(3.6, 3.15));
         vec4 win = ${is(FAC.OFFICE)} ? vec4(0.05, 0.95, 0.24, 0.90) : (${is(FAC.TOWER)} ? vec4(0.03, 0.97, 0.05, 0.96) : vec4(0.26, 0.74, 0.27, 0.80));
@@ -323,6 +323,20 @@ export const worldMaterial = (): MeshStandardMaterial => {
         diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.55, 0.8, nlNoise(vec2(uv.x * 3.0, uv.y * 0.2) + seed * 3.0));
         diffuseColor.rgb *= mix(1.0, 0.68, uWet);
         roughnessFactor = mix(0.95, 0.45, uWet);
+      } else if (${is(FAC.TUBE)}) {
+        wGlow += diffuseColor.rgb * seed;
+        diffuseColor.rgb *= 0.5;
+      } else if (${is(FAC.FLASH)}) {
+        // Drivers must see these by day as well.
+        wGlow += diffuseColor.rgb * mix(9.0, 6.0, uNight) * (0.04 + 0.96 * step(fract(uTime * 1.15 - seed), 0.42));
+      } else if (${is(FAC.TILE)}) {
+        vec2 q = uv / vec2(1.25, 0.82), qf = abs(fract(q) - 0.5), qw = fw / vec2(1.25, 0.82);
+        float joint = max(smoothstep(0.485 - qw.x, 0.5, qf.x), smoothstep(0.475 - qw.y, 0.5, qf.y)) * exp(-dist * 0.03);
+        // Soot settles low, where the tyres throw it, and runs down from the lamps.
+        float soot = nlNoise(vec2(uv.x * 0.9 + seed * 40.0, uv.y * 0.35)) * 0.6 + nlNoise(uv * 3.0 + seed * 9.0) * 0.4;
+        diffuseColor.rgb *= (0.70 + 0.42 * soot) * (0.55 + 0.45 * smoothstep(0.0, 1.5, uv.y + soot * 0.6)) * (1.0 - 0.45 * joint);
+        diffuseColor.rgb *= 0.95 + 0.1 * nlHash(floor(q) + seed * 7.0);
+        roughnessFactor = 0.34 + 0.3 * soot;
       }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.80, 0.86), wSnowTop * 0.92);
       roughnessFactor = mix(roughnessFactor, 0.95, wSnowTop);`,

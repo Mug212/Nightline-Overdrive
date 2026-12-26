@@ -1,4 +1,4 @@
-import { LANES, LANE_W, laneCentre } from '../config/road';
+import { CHUNK_LENGTH, districtOf, LANES, LANE_W, laneCentre } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { type Region, VEHICLES } from '../config/vehicles';
 import { approach, clamp, lerp, smoothstep } from '../core/math';
@@ -10,7 +10,6 @@ export const MAX_VEHICLES = 56;
 const PAINTS = 8;
 const PARKED_BEHIND = 160;
 /** Tunnels line up with the pieces the roadside is made of. */
-const CHUNK_LENGTH = 160;
 
 const newVehicle = (): Vehicle => ({
   active: false,
@@ -115,7 +114,7 @@ export class Traffic {
       st.from = st.to = caught + D.clearRun;
       this.left = 1;
     } else if (kind === 'tunnel') {
-      st.from = Math.ceil((player.s + T.spawnAhead * 1.25) / CHUNK_LENGTH) * CHUNK_LENGTH;
+      st.from = Traffic.mouth(player);
       st.to = st.from + D.tunnelChunks * CHUNK_LENGTH;
       Object.assign(this.tunnel, { on: true, s0: st.from, s1: st.to });
     } else {
@@ -124,6 +123,18 @@ export class Traffic {
       st.from = st.to = (lead ? lead.s + lead.halfL : player.s) + (kind === 'sea' ? 280 : room);
       this.left = kind === 'sea' ? D.seaPairs * 2 : D.convoy;
     }
+  }
+
+  /** Where a tunnel would begin. It starts out of sight. */
+  private static mouth(player: Player): number {
+    return Math.ceil((player.s + TUNING.traffic.spawnAhead * 1.25) / CHUNK_LENGTH) * CHUNK_LENGTH;
+  }
+
+  /** A tunnel needs ground around it, so there is none on the bridge. */
+  static tunnelFits(player: Player): boolean {
+    const slot = Traffic.mouth(player) / CHUNK_LENGTH;
+    for (let k = 0; k < TUNING.director.tunnelChunks; k++) if (districtOf(slot + k) === 'bridge') return false;
+    return true;
   }
 
   unstage(): void {

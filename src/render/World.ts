@@ -1,5 +1,5 @@
 import { type BufferGeometry, Group, type Material, Mesh } from 'three';
-import { BARRIER_D } from '../config/road';
+import { BARRIER_D, CHUNK_LENGTH, type District, districtOf, ORDER } from '../config/road';
 import { Rng } from '../core/Rng';
 import { FAC, GeoBuilder, LEAF, type Shape, type V3 } from './GeoBuilder';
 import { BRAND_COUNT, brandCell, gantryCell, NEON_COUNT, neonCell } from './Signs';
@@ -8,13 +8,10 @@ import { leafDepth, leafMaterial, worldMaterial } from './worldMaterial';
 import { bendDepth } from './bend';
 
 /** Four lamps, so the left-right lamp rhythm repeats exactly. */
-export const CHUNK = LAMP_SPACING * 4;
+const CHUNK = CHUNK_LENGTH;
 /** One more than the longest view needs, for the stretch behind the car that the inside mirror shows. */
 export const MAX_CHUNKS = 10;
 const BEHIND = 60;
-/** Chunks in one district: about 1.4 km. */
-const RUN = 9;
-export const DISTRICT_LENGTH = RUN * CHUNK;
 const SHADOW_CHUNKS = 2;
 /** Well-mixed hash of a whole number, 0 to 1. */
 const chance = (n: number): number => {
@@ -24,8 +21,6 @@ const chance = (n: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-type District = 'downtown' | 'midtown' | 'bridge' | 'industrial' | 'park';
-export const ORDER: readonly District[] = ['downtown', 'midtown', 'bridge', 'industrial', 'park'];
 const VARIANTS = 3;
 /** Kerb parking: length of a bay, and how far out the cars stand. */
 export const BAY = 7.4;
@@ -41,6 +36,8 @@ const BRICKS = ['#7c4a38', '#8a5a43', '#6e4334', '#94705a', '#83523c'];
 /** The roadside, recycled as the player moves. Each chunk is one draw call, and one more where trees grow. */
 export class World {
   readonly group = new Group();
+  readonly material = worldMaterial();
+  readonly depth = bendDepth();
   private pool: Mesh[] = [];
   private trees: Mesh[] = [];
   private slots: number[] = [];
@@ -52,8 +49,8 @@ export class World {
   private total = 0;
 
   constructor(seed: number) {
-    const mat = worldMaterial(), green = leafMaterial();
-    const depth = bendDepth(), greenDepth = leafDepth();
+    const { material: mat, depth } = this;
+    const green = leafMaterial(), greenDepth = leafDepth();
     const rng = new Rng(seed);
     for (const d of ORDER) this.shapes.set(d, Array.from({ length: VARIANTS }, (_, i) => buildChunk(rng, d, i)));
     const add = (shape: BufferGeometry, m: Material, d: Material, order: number, to: Mesh[]): void => {
@@ -106,7 +103,7 @@ export class World {
   }
 
   private shape(slot: number): Shape {
-    return this.shapes.get(World.district(slot))![Math.max(0, (slot * 7 + (slot >> 2)) % VARIANTS)]!;
+    return this.shapes.get(districtOf(slot))![Math.max(0, (slot * 7 + (slot >> 2)) % VARIANTS)]!;
   }
 
   private show(k: number, slot: number): void {
@@ -114,13 +111,9 @@ export class World {
     this.trees[k]!.visible = this.shape(slot).leaves !== null;
   }
 
-  static district(slot: number): District {
-    return ORDER[Math.floor(Math.max(0, slot) / RUN) % ORDER.length]!;
-  }
-
   /** What stands in one parking bay at the kerb. False when it is empty. Always the same for a bay. */
   static parked(bay: number, side: number, out: { type: number; paint: number; nudge: number }): boolean {
-    const d = World.district(Math.floor((bay * BAY) / CHUNK));
+    const d = districtOf(Math.floor((bay * BAY) / CHUNK));
     if (d !== 'downtown' && d !== 'midtown') return false;
     const id = bay * 2 + (side > 0 ? 1 : 0) + 77;
     if (chance(id) > 0.58) return false;
@@ -236,7 +229,8 @@ const edges = (g: GeoBuilder, kind: District, rng: Rng): void => {
     }
     if (open) continue;
     // Service road and ground beyond.
-    const a = x + side * 0.5, b = x + side * 7.2;
+    // Under a steel rail one can see through, so there the ground starts at the asphalt.
+    const a = x + side * (kind === 'park' ? 0 : 0.5), b = x + side * 7.2;
     flat(g, a, b, -0.02, kind === 'park' ? '#38452a' : '#525356', 1);
     flat(g, b, b + side * 4.6, 0.12, kind === 'park' ? '#33431f' : '#6a6865', 0.4);
     if (kind !== 'park') {

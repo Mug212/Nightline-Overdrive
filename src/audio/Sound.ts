@@ -97,6 +97,8 @@ export class Sound {
   private whine!: { hz: Dial; gain: Dial };
   private engineTone!: Dial;
   private worldTone!: Dial;
+  /** How loud the walls of a tunnel throw everything back. */
+  private echo!: Dial;
   private sentRpm = 0;
   private shots = 0;
   private started = false;
@@ -255,6 +257,18 @@ export class Sound {
     this.world = gain(1, this.worldCut);
     this.engineTone = new Dial(this.engineCut.frequency, 0.08);
     this.worldTone = new Dial(this.worldCut.frequency, 0.1);
+    // Two short echoes that feed each other, duller each time round.
+    const back = gain(0, this.fx);
+    const lines = [0.043, 0.067].map((s) => {
+      const line = ctx.createDelay(0.1);
+      line.delayTime.value = s;
+      line.connect(back);
+      return { line, soft: low(2300, line) };
+    });
+    lines.forEach(({ line }, i) => line.connect(gain(0.6, lines[1 - i]!.soft)));
+    this.engineCut.connect(lines[0]!.soft);
+    this.worldCut.connect(lines[1]!.soft);
+    this.echo = new Dial(back.gain, 0.09);
     this.volumes();
   }
 
@@ -563,6 +577,8 @@ export class Sound {
     }
     this.engineTone.to(wreck ? 700 : ear.cut * lerp(0.62, 1, load), now);
     this.worldTone.to(wreck ? 600 : ear.wrap, now);
+    const { tunnel } = sim.traffic;
+    this.echo.to(!onMenu && tunnel.on && p.s > tunnel.s0 && p.s < tunnel.s1 ? 0.5 * ear.outside : 0, now);
 
     const v = p.v, fast = v / 86, out = ear.outside, L = this.loops;
     const gust = 1 + sky.wind * 0.5 * Math.sin(this.clock * 0.9) * Math.sin(this.clock * 0.37 + 1);

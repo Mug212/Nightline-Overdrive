@@ -1,7 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 import type { Atmosphere } from './Atmosphere';
 import { OUT_PARS, output } from './output';
-import { world } from './uniforms';
+import { TUBE, world } from './uniforms';
 
 const BOX = new Vector3(26, 13, 44);
 
@@ -28,12 +28,16 @@ export class Precip {
       attribute vec2 aCorner;
       uniform vec3 uOff, uVel, uEye, uCol;
       uniform float uTime, uNear;
+      uniform highp vec2 uTunnel;
       varying vec2 vC;
       varying vec3 vCol;
       const vec3 BOX = vec3(${BOX.x.toFixed(1)}, ${BOX.y.toFixed(1)}, ${BOX.z.toFixed(1)});
       vec3 place() {
         vec3 p = mod(aSeed * BOX + uOff, BOX);
-        return vec3(p.x - BOX.x * 0.5 + uEye.x, p.y - 1.0 + max(uEye.y - 5.0, 0.0), p.z - BOX.z + 5.0 + uEye.z);
+        p = vec3(p.x - BOX.x * 0.5 + uEye.x, p.y - 1.0 + max(uEye.y - 5.0, 0.0), p.z - BOX.z + 5.0 + uEye.z);
+        // None in the tunnel: those go behind the eye.
+        if (p.z < uTunnel.x && p.z > uTunnel.y && p.y < ${(TUBE.high + 2).toFixed(1)} && abs(p.x) < 11.0) p = uEye + vec3(0.0, 0.0, 9.0);
+        return p;
       }`;
     const rainMat = new ShaderMaterial({
       uniforms: this.uRain, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
@@ -90,7 +94,7 @@ export class Precip {
   }
 
   private uniforms(off: Vector3) {
-    return { ...output, uOff: { value: off }, uVel: { value: new Vector3() }, uEye: { value: new Vector3() }, uCol: { value: new Color() }, uTime: world.uTime, uNear: this.near };
+    return { ...output, uOff: { value: off }, uVel: { value: new Vector3() }, uEye: { value: new Vector3() }, uCol: { value: new Color() }, uTime: world.uTime, uTunnel: world.uTunnel, uNear: this.near };
   }
 
   /** Nothing falls closer to the eye than this, m. Inside a car the weather stays outside. */

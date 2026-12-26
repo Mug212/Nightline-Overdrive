@@ -5,6 +5,8 @@ export type V3 = [number, number, number];
 /** What the world shader draws on a face. The numbers are part of the shader. */
 export const FAC = {
   PLAIN: 0, OFFICE: 1, FLATS: 2, SHED: 3, SIGN: 4, SHOP: 5, LEAF: 6, TOWER: 7, BEACON: 8, GROUND: 9, WATER: 10, METAL: 11, LAMP: 12, CONCRETE: 13,
+  /** Lit by day too, a flashing lamp, and the panels on a tunnel wall. */
+  TUBE: 14, FLASH: 15, TILE: 16,
 } as const;
 
 /** idx lists the corners of each triangle. Every face has corners of its own, so there is nothing to merge later. */

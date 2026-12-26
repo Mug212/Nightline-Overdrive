@@ -15,6 +15,14 @@ const SETS = {
   indiaside: IND.map((k) => ({ w: ['cloudy', 30], at: 1500, k, r: 'india', e: [-6, 1.0, 0.3, 0, 0.75, 0, 44], far: size(k) })),
   indianight: ['zip', 'midsuv', 'auto', 'truck', 'tipper', 'citybus'].map((k) => ({ w: rain, at: 200, k, r: 'india', e: [2.8, 1.4, 5.8, 0, 0.75, 0, 42], far: size(k) })),
   indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
+  events: [
+    ...['clear', 'rain'].flatMap((w, i) => [110, 20, -60].map((gap) => ({ w: i ? rain : day, at: 5300, p: 'works', gap, r: 'india', side: -1 }))),
+  ],
+  tunnel: [
+    { w: day, at: 5300, p: 'tunnel', gap: 60 }, { w: day, at: 5300, p: 'tunnel', gap: -120 }, { w: day, at: 5300, p: 'tunnel', gap: -285 },
+    { w: rain, at: 5300, p: 'tunnel', gap: 60 }, { w: rain, at: 5300, p: 'tunnel', gap: -120 }, { w: rain, at: 5300, p: 'tunnel', gap: -120, v: 'cockpit', side: -1 },
+    { w: day, at: 5300, p: 'tunnel', gap: -120, v: 'cockpit' }, { w: rain, at: 5300, p: 'tunnel', gap: -120, v: 'heli' }, { w: rain, at: 5300, p: 'stalled', gap: 45 },
+  ],
   car: [
     { w: day, at: 1500, e: [1.7, 1.15, 4.6, 0.1, 0.55, 1.2, 40] },
     { w: day, at: 1500, e: [-2.7, 0.95, -4.7, 0, 0.5, -1, 40] },
@@ -81,8 +89,16 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
       g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.r ?? 'world'); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
       E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
       R.camera.update = update;
-      for (let k = 0; k < (s.steps ?? 700); k++) E.step();
+      for (let k = 0; k < (s.steps ?? (s.p ? 300 : 700)); k++) E.step();
       for (let k = 0; k < 40; k++) { E.step(); R.draw(E.sim, 1, 1 / 60, false); }
+      if (s.p) {
+        // A set piece, seen from a chosen distance to where it begins.
+        const { traffic, player } = E.sim;
+        E.sim.director.force(s.p, player, traffic, E.sim.rng);
+        for (let k = 0; k < 5000 && traffic.staged.from - player.s > s.gap && !player.crashed; k++) E.step();
+        // The eye needs a moment to get used to the light.
+        for (let k = 0; k < 20; k++) R.draw(E.sim, 1, 1 / 15, false);
+      }
       let ox = E.sim.player.d, oz = 0;
       if (s.k) {
         // Put one vehicle beside the camera and hide the rest.
@@ -104,7 +120,7 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
       for (let k = 0; k < 3; k++) R.draw(E.sim, 1, 0.0001, false);
       c2.drawImage(gl, (i % cols) * w, Math.floor(i / cols) * h, w, h);
       const r = R.gl.info.render;
-      out.push(`${i}:${r.calls}c/${(r.triangles / 1000) | 0}k`);
+      out.push(`${i}:${r.calls}c/${(r.triangles / 1000) | 0}k${s.p ? ` ${s.p} ${(E.sim.traffic.staged.from - E.sim.player.s) | 0} m` : ''}`);
     }
     sheet.style.cssText = 'position:fixed;inset:0;z-index:99999;width:auto;height:auto';
     document.body.replaceChildren(sheet);

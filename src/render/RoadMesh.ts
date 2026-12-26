@@ -39,9 +39,14 @@ export class RoadMesh {
           float edge = clamp(p / w + 0.5, 0.0, 1.0) * clamp((on - p) / w + 0.5, 0.0, 1.0);
           return mix(edge, on / period, smoothstep(0.2, 0.6, w / period));
         }
-        float rPaint, rPud, rTrack, rSnow, rAo;
+        float rWet, rWhite, rFall, rPaint, rPud, rTrack, rSnow, rAo;
         vec3 rDiff;`,
       surface: /* glsl */ `
+        // Under a roof the road is dry, but for what the tyres carry in.
+        float inside = 1.0 - smoothstep(-2.0, 14.0, nlDeep(vNlP));
+        rWet = uWet * mix(0.12, 1.0, inside);
+        rWhite = uSnow * mix(0.05, 1.0, inside);
+        rFall = uRain * step(0.9, inside);
         float x = vNlP.x;
         highp float s = uS - vNlP.z;
         highp float sl = uSlow - vNlP.z;
@@ -74,15 +79,15 @@ export class RoadMesh {
         // Reflective studs between the dashes.
         float stud = line(abs(x) - ${LANE_W.toFixed(1)}, 0.06) * dash(s + 4.0, 12.0, 0.13);
 
-        rPud = uWet * smoothstep(0.50, 0.66, nlNoise(vec2(x * 0.42 + 3.0, sl * 0.08)) * 0.72 + nlNoise(vec2(x * 1.3, sl * 0.4)) * 0.28 + rTrack * 0.07);
-        diffuseColor.rgb *= mix(1.0, 0.42, uWet * (0.65 + 0.35 * rPud));
-        rSnow = uSnow * clamp(1.05 - rTrack * 0.85 + (stain - 0.5) * 0.9, 0.0, 1.0);
-        rSnow = clamp(rSnow + uSnow * smoothstep(6.3, 7.4, abs(x)), 0.0, 1.0);
+        rPud = rWet * smoothstep(0.50, 0.66, nlNoise(vec2(x * 0.42 + 3.0, sl * 0.08)) * 0.72 + nlNoise(vec2(x * 1.3, sl * 0.4)) * 0.28 + rTrack * 0.07);
+        diffuseColor.rgb *= mix(1.0, 0.42, rWet * (0.65 + 0.35 * rPud));
+        rSnow = rWhite * clamp(1.05 - rTrack * 0.85 + (stain - 0.5) * 0.9, 0.0, 1.0);
+        rSnow = clamp(rSnow + rWhite * smoothstep(6.3, 7.4, abs(x)), 0.0, 1.0);
         // Driven snow is grey and lumpy, and goes to slush next to the tracks.
         vec3 slush = mix(vec3(0.34, 0.35, 0.37), vec3(0.60, 0.64, 0.70), smoothstep(0.35, 0.95, rSnow)) * (0.72 + 0.4 * stain) * (0.86 + 0.14 * stones);
         // Where tyres have cleared it, the asphalt is black with melt water.
-        diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vec3(0.42, 0.47, 0.54), uSnow), slush, rSnow * 0.92);
-        roughnessFactor = mix(mix(0.92, 0.42, uWet), 0.12, rPud);
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vec3(0.42, 0.47, 0.54), rWhite), slush, rSnow * 0.92);
+        roughnessFactor = mix(mix(0.92, 0.42, rWet), 0.12, rPud);
         roughnessFactor = mix(roughnessFactor, 0.95, rSnow);
 
         // Lamps, headlights and the shade under the cars, all from one look.
@@ -98,12 +103,12 @@ export class RoadMesh {
         float hw = 0.95 + reach * 0.125;
         float beam = exp(-hx * hx / (hw * hw * 1.9)) * smoothstep(0.0, 6.0, reach) / (1.0 + reach * reach * 0.0011) * uCar.z;
         // Raindrops hitting the film of water.
-        if (uRain > 0.01 && dist < 26.0) {
+        if (rFall > 0.01 && dist < 26.0) {
           vec2 dp = vec2(x, s) * 13.0;
           float dt = uTime * 7.0 + nlHash(floor(dp)) * 9.0;
           float on = step(0.955, nlHash(floor(dp) + floor(dt) * 1.7));
           float ring = smoothstep(0.13, 0.0, abs(length(fract(dp) - 0.5) - fract(dt) * 0.46)) * (1.0 - fract(dt));
-          totalEmissiveRadiance += on * ring * uRain * smoothstep(22.0, 6.0, dist) * (uFogCol * mix(0.22, 1.1, uNight) + 0.05 * rDiff);
+          totalEmissiveRadiance += on * ring * rFall * smoothstep(22.0, 6.0, dist) * (uFogCol * mix(0.22, 1.1, uNight) + 0.05 * rDiff);
         }
         // Snow is so bright that full lamp light would burn it out.
         rDiff *= 1.0 - 0.8 * rSnow;
@@ -113,8 +118,8 @@ export class RoadMesh {
 
         float fres = 0.02 + 0.98 * pow(1.0 - clamp(rV.y, 0.0, 1.0), 5.0);
         if (uRefl > 0.0) {
-          vec3 refl = nlMirror(vec2(x, s), dist, uWet * mix(0.55, 1.0, rPud), rPud);
-          float amount = fres * mix(0.16, mix(0.62, 0.95, rPud), uWet) + uWet * rPud * 0.03;
+          vec3 refl = nlMirror(vec2(x, s), dist, rWet * mix(0.55, 1.0, rPud), rPud);
+          float amount = fres * mix(0.16, mix(0.62, 0.95, rPud), rWet) + rWet * rPud * 0.03;
           amount *= (1.0 - rSnow * 0.93) * mix(1.0, rAo, 0.7);
           totalEmissiveRadiance += refl * amount * uRefl;
           diffuseColor.rgb *= 1.0 - amount * 0.7;

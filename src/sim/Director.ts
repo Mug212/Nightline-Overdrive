@@ -2,7 +2,7 @@ import { TUNING } from '../config/tuning';
 import { clamp, lerp } from '../core/math';
 import type { Rng } from '../core/Rng';
 import type { Player } from './Player';
-import type { Traffic } from './Traffic';
+import { Traffic } from './Traffic';
 import type { PieceKind, SimSink } from './types';
 
 type Phase = 'build' | 'peak' | 'piece';
@@ -67,7 +67,9 @@ export class Director {
     this.first = false;
     // Every piece comes once before any comes twice.
     if (!this.bag.length) this.bag.push(...PIECES);
-    const kind = this.bag.splice(rng.int(this.bag.length), 1)[0]!;
+    let at = rng.int(this.bag.length);
+    if (this.bag[at] === 'tunnel' && this.bag.length > 1 && !Traffic.tunnelFits(player)) at = (at + 1) % this.bag.length;
+    const kind = this.bag.splice(at, 1)[0]!;
     this.piece = kind;
     this.announced = this.begun = false;
     traffic.stage(kind, player);

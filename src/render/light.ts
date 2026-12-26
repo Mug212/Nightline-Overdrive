@@ -85,6 +85,10 @@ float nlGlint(float nh, float nl, float nv, float rough) {
 
 /** Takes the place of all of three's lighting steps. Reads diffuseColor, roughnessFactor, metalnessFactor and normal. */
 export const LIGHT_MAIN = /* glsl */ `
+  // In the tunnel there is no sun, and the light of the sky reaches in only a little way.
+  float nlIn = nlDeep(vNlP);
+  float nlOpen = nlIn > 0.0 ? 1.0 - smoothstep(0.0, 1.2, nlIn) : 1.0;
+  float nlDay = nlIn > 0.0 ? 0.035 + 0.965 * exp(-nlIn * 0.13) : 1.0;
   vec3 nlEye = normalize(vViewPosition);
   float nlNv = clamp(dot(normal, nlEye), 0.0, 1.0);
   float nlRough = max(roughnessFactor, 0.045);
@@ -97,13 +101,13 @@ export const LIGHT_MAIN = /* glsl */ `
   nlRough = min(nlRough, 1.0);
   vec3 nlF0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   vec3 nlBody = diffuseColor.rgb * (1.0 - metalnessFactor);
-  reflectedLight.indirectDiffuse = vNlAmb * (nlBody * 0.95 + 0.012);
+  reflectedLight.indirectDiffuse = vNlAmb * (nlBody * 0.95 + 0.012) * nlDay;
   if (nlRough < 0.72) {
     // Karis' fit of how much a rough mirror gives back.
     vec4 k = nlRough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
     float k4 = min(k.x * k.x, exp2(-9.28 * nlNv)) * k.x + k.y;
     vec2 ab = vec2(-1.04, 1.04) * k4 + k.zw;
-    reflectedLight.indirectSpecular = nlSky(nlEye, normal, nlRough) * (nlF0 * ab.x + ab.y) * smoothstep(0.72, 0.62, nlRough);
+    reflectedLight.indirectSpecular = nlSky(nlEye, normal, nlRough) * nlDay * (nlF0 * ab.x + ab.y) * smoothstep(0.72, 0.62, nlRough);
   }
   #if NUM_DIR_LIGHTS > 0
   vec3 nlL = directionalLights[0].direction, nlSun = directionalLights[0].color;
@@ -111,8 +115,8 @@ export const LIGHT_MAIN = /* glsl */ `
   #ifdef NL_COAT
   float nlGloss = 0.0;
   #endif
-  if (nlNl > 0.0 && nlSun.g > 0.003) {
-    float lit = nlShade();
+  if (nlNl > 0.0 && nlSun.g * nlOpen > 0.003) {
+    float lit = nlShade() * nlOpen;
     if (lit > 0.0) {
       vec3 e = nlSun * (nlNl * lit);
       vec3 h = normalize(nlL + nlEye);
@@ -134,7 +138,7 @@ export const LIGHT_COAT = /* glsl */ `
   {
     float k = 1.0 - nlNv, k2 = k * k;
     float f = (0.04 + 0.96 * k2 * k2 * k) * nlCoat;
-    outgoingLight = outgoingLight * (1.0 - f) + nlSky(nlEye, normal, min(0.05 + nlCurve, 1.0)) * f;
+    outgoingLight = outgoingLight * (1.0 - f) + nlSky(nlEye, normal, min(0.05 + nlCurve, 1.0)) * f * nlDay;
     #if NUM_DIR_LIGHTS > 0
     outgoingLight += nlSun * (nlGloss * nlCoat);
     #endif
