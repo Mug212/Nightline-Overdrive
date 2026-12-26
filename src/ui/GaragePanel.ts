@@ -10,6 +10,8 @@ import { missionRows } from './missionList';
 export interface GarageActions {
   /** Opens or closes the closed-off road where the car stands. */
   showroom(on: boolean): void;
+  /** Takes a picture of a car for a button. It appears a moment later. */
+  photo(car: CarId, look: Look, into: HTMLCanvasElement): void;
   /** Puts a car and a look on show, owned or not. */
   show(car: CarId, look: Look): void;
   /** Turns the car toward the viewer: 0 shows the tail, half a turn the nose. */
@@ -26,7 +28,7 @@ export interface GarageActions {
   engine(car: CarId): void;
 }
 
-type Tab = 'cars' | 'style' | 'missions';
+export type Tab = 'cars' | 'style' | 'missions';
 type Wish = { kind: 'car'; id: CarId } | { kind: StyleKind; id: string } | { kind: 'plate' };
 
 /** Each value tells more is better, so the bars can be compared at a glance. */
@@ -87,14 +89,14 @@ export class GaragePanel {
     private missions: Missions,
     private act: GarageActions,
   ) {
-    const cars = CAR_IDS.map((id) => `<button data-car="${id}"><strong>${carName(id)}</strong><small></small></button>`).join('');
+    const cars = CAR_IDS.map((id) => `<button data-car="${id}"><canvas aria-hidden="true"></canvas><strong>${carName(id)}</strong><small></small></button>`).join('');
     const stats = STATS.map(([name]) => `<div class="stat" role="img"><span>${t(name)}</span><i><b></b><u></u></i></div>`).join('');
     const styles = KINDS.map(
       ([kind, title]) => `<section><h3>${t(title)}<em data-name="${kind}"></em></h3><div class="options ${kind}" role="group" aria-label="${t(title)}">${STYLE[kind]
         .map((o) => `<button data-kind="${kind}" data-id="${o.id}">${chip(kind, o)}<small></small></button>`)
         .join('')}</div></section>`,
     ).join('');
-    this.html = `<div class="shown"><h2></h2><p></p></div>
+    this.html = `<div class="shown"><h2></h2><p></p></div><div class="stats wideStats">${stats}</div>
       <div class="bay" role="dialog" aria-label="${t('garage')}">
       <header><button class="square" data-a="close" aria-label="${t('back')}">${icon('back')}</button><h2>${t('garage')}</h2><span class="wallet" role="status"></span></header>
       <div class="tabs" role="tablist"><button role="tab" data-tab="cars">${t('cars')}</button><button role="tab" data-tab="style">${t('style')}</button><button role="tab" data-tab="missions">${t('missions')}</button></div>
@@ -150,11 +152,11 @@ export class GaragePanel {
     el.addEventListener('pointercancel', end);
   }
 
-  enter(): void {
+  enter(tab: Tab = 'cars'): void {
     this.open = true;
     this.said = '';
     this.act.showroom(true);
-    this.setTab('cars');
+    this.setTab(tab);
     this.measure();
     this.act.face(FACE.car);
   }
@@ -172,7 +174,8 @@ export class GaragePanel {
     const r = this.el.querySelector('.bay')!.getBoundingClientRect();
     const w = innerWidth || 1, h = innerHeight || 1;
     if (r.width > w * 0.8) this.act.frame(0, 0.04, 1, r.top / h);
-    else this.act.frame(r.right / w, 0, 1, 1);
+    // The strip with the numbers lies along the bottom.
+    else this.act.frame(r.right / w, 0, 1, (this.el.querySelector('.wideStats')!.getBoundingClientRect().top || h) / h);
   }
 
   /** Back to the car and the look the player really has. */
@@ -278,9 +281,16 @@ export class GaragePanel {
     for (const b of all('[data-car]')) {
       const id = b.dataset.car as CarId;
       b.setAttribute('aria-pressed', String(id === car));
+      b.classList.toggle('has', garage.hasCar(id));
       b.querySelector('small')!.innerHTML = garage.hasCar(id) ? t(id === garage.own.car ? 'driving' : 'owned') : price(CARS[id].price);
+      const photo = b.querySelector('canvas')!, of = JSON.stringify(garage.own.looks[id]);
+      if (photo.dataset.of !== of) {
+        photo.dataset.of = of;
+        this.act.photo(id, garage.own.looks[id], photo);
+      }
     }
-    all('.stat').forEach((row, i) => {
+    all('.stat').forEach((row, n) => {
+      const i = n % STATS.length;
       const now = share(car, i);
       row.querySelector<HTMLElement>('b')!.style.transform = `scaleX(${now.toFixed(3)})`;
       const mark = row.querySelector<HTMLElement>('u')!;
@@ -309,7 +319,7 @@ export class GaragePanel {
       go.innerHTML = `${t('buy')} ${price(this.cost(wish))}`;
       delete go.dataset.a;
     } else {
-      say.innerHTML = wish ? `<b>${this.nameOf(wish)}</b> ${t('missing', { n: fmt(missing) })}` : this.said || t('tryOn');
+      say.innerHTML = wish ? `<b>${this.nameOf(wish)}</b> ${t('missing', { n: fmt(missing) })}` : this.said || (this.tab === 'missions' ? '' : t('tryOn'));
       go.innerHTML = `${icon('play')}${this.car === garage.own.car ? t('drive') : t('driveOwn', { name: carName(garage.own.car) })}`;
       go.dataset.a = 'play';
     }

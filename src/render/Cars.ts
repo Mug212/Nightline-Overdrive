@@ -342,6 +342,40 @@ export class Cars {
     this.group.add(this.car);
   }
 
+  private sitter: { group: Group; shell: Fleet; wheels: Fleet[] } | null = null;
+  private keptFinish = new Vector3();
+
+  /** A second car, apart from the one on the road, that stands still for its picture. */
+  pose(car: PlayerCar, look: Look): Group {
+    const rim = option('rims', look.rims), paint = option('paint', look.paint).rgb;
+    const { rough, metal, coat } = option('finish', look.finish);
+    this.keptFinish.copy(this.finish.value);
+    this.finish.value.set(rough, metal, coat);
+    const shapes = [heroGeometry(car.id, look.plate), heroWheel(car.id, -1, false, rim), heroWheel(car.id, 1, false, rim), heroWheel(car.id, -1, false, rim), heroWheel(car.id, 1, false, rim)];
+    if (!this.sitter) {
+      const [shell, ...wheels] = shapes.map((g) => new Fleet(g, this.plain, 1)) as [Fleet, ...Fleet[]];
+      const group = new Group();
+      group.add(shell.mesh, ...wheels.map((w) => w.mesh));
+      this.sitter = { group, shell, wheels };
+    } else [this.sitter.shell, ...this.sitter.wheels].forEach((f, i) => f.reshape(shapes[i]!));
+    const { group, shell, wheels } = this.sitter;
+    shell.push(r.identity(), paint, 0.9, 0.2, 0, 0);
+    shell.flush();
+    wheels.forEach((w, i) => {
+      // The front wheels are turned a little, as in any car advert.
+      if (i < 2) r.makeRotationY(0.32);
+      else r.identity();
+      w.push(r.setPosition(((i % 2 ? 1 : -1) * car.track) / 2, car.wheelR, ((i < 2 ? -1 : 1) * car.wheelBase) / 2), paint, 0, 0, 0, 0);
+      w.flush();
+    });
+    return group;
+  }
+
+  unpose(): void {
+    this.finish.value.copy(this.keptFinish);
+    for (const f of [this.sitter!.shell, ...this.sitter!.wheels]) f.mesh.geometry.dispose();
+  }
+
   /** Builds the vehicles of a part of the world the first time they are needed. Never during a run. */
   setRegion(region: Region): void {
     this.region = region;

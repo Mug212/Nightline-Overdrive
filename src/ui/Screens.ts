@@ -3,7 +3,7 @@ import type { Garage } from '../services/Garage';
 import type { Missions } from '../services/Missions';
 import type { Pay } from '../sim/economy';
 import type { DriveMode } from '../sim/types';
-import { carName, type GarageActions, GaragePanel, price } from './GaragePanel';
+import { carName, type GarageActions, GaragePanel, price, type Tab } from './GaragePanel';
 import { errorLog } from '../safety/ErrorLog';
 import type { QualitySetting, SafeStorage, Settings, TouchScheme, ViewSetting } from '../safety/SafeStorage';
 import { fmt, t, type TextKey } from './i18n';
@@ -59,13 +59,15 @@ export class Screens {
       menu: this.add(
         'menu',
         `<button class="chip" data-a="weather"></button>
-         <h1 class="title">NIGHTLINE<br><i>//</i> OVERDRIVE</h1>
+         <h1 class="title">NIGHTLINE <br><i>//</i> OVERDRIVE</h1>
          <div class="best"></div>
          <div class="row"><button class="primary" data-a="play">${icon('play')}${t('play')}</button>
-         <button class="toGarage" data-a="garage"></button>
+         <button class="toGarage" data-a="garage"><canvas aria-hidden="true"></canvas><span></span></button>
+         <button class="toMissions" data-a="missions"></button>
          <button class="square" data-a="settings" aria-label="${t('settings')}">${icon('settings')}</button></div>
-         <div class="modes" role="group" aria-label="${t('drive_label')}"><span>${t('drive_label')}</span>${MODES.map(([m, i]) => `<button data-mode="${m}">${icon(i)}${t(`drive_${m}`)}</button>`).join('')}</div>
-         <p class="hint"></p>
+         <div class="speedBy"><h2>${t('drive_label')}</h2>
+         <div class="modes" role="group" aria-label="${t('drive_label')}">${MODES.map(([m, i]) => `<button data-mode="${m}">${icon(i)}<span>${t(`drive_${m}`)}</span></button>`).join('')}</div>
+         <p class="hint"></p></div>
          <div class="today"><h2>${t('missionsToday')}</h2><ul class="missions"></ul></div>`,
       ),
       pause: this.add(
@@ -143,7 +145,7 @@ export class Screens {
   }
 
   /** Shows one screen, or none while driving. */
-  show(name: ScreenName | null): void {
+  show(name: ScreenName | null, tab: Tab = 'cars'): void {
     if (name !== 'garage') this.garage.leave();
     for (const k in this.els) this.els[k as ScreenName].hidden = k !== name;
     cancelAnimationFrame(this.countRaf);
@@ -151,7 +153,7 @@ export class Screens {
     if (name === 'menu') this.refreshMenu();
     if (name === 'settings') this.refreshSettings();
     if (name === 'weather') this.weather.reset();
-    if (name === 'garage') this.garage.enter();
+    if (name === 'garage') this.garage.enter(tab);
     if (name) this.els[name].querySelector<HTMLElement>('.primary, [data-a="close"]')?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur?.();
   }
@@ -227,7 +229,14 @@ export class Screens {
 
   private refreshMenu(): void {
     const go = this.els.menu.querySelector('.toGarage')!, ready = this.bay.goal()?.missing === 0;
-    go.innerHTML = `${icon('garage')}<span>${t('garage')}${price(this.bay.own.credits)}</span>`;
+    go.querySelector('span')!.innerHTML = `${t('garage')}${price(this.bay.own.credits)}`;
+    // Only the player's own words and numbers decide whether the picture has to be taken again.
+    const car = this.bay.own.car, look = JSON.stringify([car, this.bay.look]);
+    const photo = go.querySelector('canvas')!;
+    if (photo.dataset.of !== look) {
+      photo.dataset.of = look;
+      this.act.garage.photo(car, this.bay.look, photo);
+    }
     go.classList.toggle('ready', ready);
     if (ready) go.setAttribute('aria-description', t('canBuy', { name: carName(this.bay.goal()!.car) }));
     else go.removeAttribute('aria-description');
@@ -235,6 +244,8 @@ export class Screens {
     best.innerHTML = this.store.data.best > 0 ? `${t('best')} <b>${fmt(this.store.data.best)}</b>` : '';
     this.missions.refresh();
     this.els.menu.querySelector('.missions')!.innerHTML = missionRows(this.missions);
+    const { paid } = this.missions.own;
+    this.els.menu.querySelector('.toMissions')!.innerHTML = `${icon('flag')}<span>${t('missions')}<small>${paid.filter(Boolean).length} / ${paid.length}</small></span>`;
     this.refreshMode();
   }
 
@@ -292,6 +303,9 @@ export class Screens {
       this.act.toGarage();
       this.returnTo = 'menu';
       this.show(a);
+    } else if (a === 'missions') {
+      this.returnTo = 'menu';
+      this.show('garage', a);
     } else if (a === 'settings' || a === 'weather') {
       this.returnTo = this.current === 'pause' ? 'pause' : 'menu';
       this.show(a);

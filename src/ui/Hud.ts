@@ -14,6 +14,20 @@ const POPS = 4;
 /** Seconds a road sign and a mission notice stay. */
 const SIGN_MS = 3200;
 
+/** The rev counter: how far it turns in degrees, and its scale with the red end. */
+const SWEEP = 250;
+const RED = 0.88;
+const DIAL = ((): string => {
+  const at = (k: number, r: number): string => {
+    const a = ((k - 0.5) * SWEEP * Math.PI) / 180;
+    return `${(50 + Math.sin(a) * r).toFixed(1)} ${(50 - Math.cos(a) * r).toFixed(1)}`;
+  };
+  const arc = (from: number, to: number): string => `M${at(from, 43)}A43 43 0 ${(to - from) * SWEEP > 180 ? 1 : 0} 1 ${at(to, 43)}`;
+  let marks = '';
+  for (let i = 0; i <= 16; i++) marks += `M${at(i / 16, 40)}L${at(i / 16, i % 2 ? 37.5 : 35)}`;
+  return `<svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><path class="arc" d="${arc(0, RED - 0.01)}"/><path class="red" d="${arc(RED, 1)}"/><path class="marks" d="${marks}"/></svg>`;
+})();
+
 const make = (root: HTMLElement, cls: string, html = ''): HTMLElement => {
   const el = document.createElement('div');
   el.className = cls;
@@ -36,6 +50,7 @@ export class Hud {
   private dist: HTMLElement;
   private speed: HTMLElement;
   private gear: HTMLElement;
+  private needle: HTMLElement;
   private bar: HTMLElement;
   private barFill: HTMLElement;
   private body: HTMLElement;
@@ -55,7 +70,7 @@ export class Hud {
   private news: News;
   private pops: HTMLElement[] = [];
   private popNext = 0;
-  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, nitro: -1, body: -1, combo: -1, drain: -1, late: false, up: false, x: -1, y: -1 };
+  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, rpm: -1, nitro: -1, body: -1, combo: -1, drain: -1, late: false, up: false, x: -1, y: -1 };
   private lostUntil = 0;
   private tick = 0;
 
@@ -71,10 +86,11 @@ export class Hud {
     const speed = make(
       this.el,
       'speed',
-      `<span class="gear">1</span><b>0</b><small>${t('kmh')}</small><div class="bar"><i></i></div><div class="body"><span>${t('body')}</span><em><i></i></em></div>`,
+      `<div class="dial">${DIAL}<i class="needle"></i><b>0</b><small>${t('kmh')}</small><span class="gear">1</span></div><div class="bar"><i></i></div><div class="body"><span>${t('body')}</span><em><i></i></em></div>`,
     );
     this.speed = speed.querySelector('b')!;
     this.gear = speed.querySelector('.gear')!;
+    this.needle = speed.querySelector('.needle')!;
     this.bar = speed.querySelector('.bar')!;
     this.barFill = speed.querySelector('.bar i')!;
     this.body = speed.querySelector('.body')!;
@@ -175,6 +191,8 @@ export class Hud {
       } else if (w.up) this.el.classList.toggle('shiftUp', (w.up = false));
       if (this.el.dataset.view === 'heli') this.news.update(sim, now);
     }
+    const rpm = Math.round((SWEEP * (0.1 + 0.9 * p.rpm) - SWEEP / 2) / 2) * 2;
+    if (rpm !== w.rpm) this.needle.style.transform = `rotate(${(w.rpm = rpm)}deg)`;
     const nitro = Math.round(p.nitro * 200) / 200;
     if (nitro !== w.nitro) {
       w.nitro = nitro;

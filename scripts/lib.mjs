@@ -7,14 +7,28 @@ export const N = '__NIGHTLINE__';
 export const BASE = process.env.BASE ?? 'http://localhost:5173/';
 const GPU = ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'];
 
+const count = () => {
+  const cmd = "@(Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*--headless*' -and $_.CommandLine -notlike '*--type=*' }).Count";
+  return Number(execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 15000 }).trim());
+};
+
 /** Another test browser shares the graphics chip and spoils every timing, so say so. */
 export const others = () => {
   try {
-    const cmd = "@(Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*--headless*' -and $_.CommandLine -notlike '*--type=*' }).Count";
-    const n = Number(execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 15000 }).trim());
+    const n = count();
     return `${n} other test browser${n === 1 ? '' : 's'}, ${(freemem() / 2 ** 30).toFixed(1)} GB free`;
   } catch {
     return 'could not look for other test browsers';
+  }
+};
+
+/** Lets a test browser of another project finish first, for at most QUIET seconds. Two at once make both fail. */
+const turn = async () => {
+  const until = Date.now() + Number(process.env.QUIET ?? 40) * 1000;
+  try {
+    while (count() > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 3000));
+  } catch {
+    // Not on Windows, or not allowed to look. Then just start.
   }
 };
 
@@ -27,6 +41,7 @@ export const others = () => {
  * o.wait                     false to skip waiting for the menu
  */
 export const play = async (o, work) => {
+  await turn();
   const browser = await chromium.launch({ channel: 'chromium', args: [...GPU, ...(o.args ?? [])] });
   const stop = setTimeout(() => {
     console.error(`gave up after ${o.limit ?? 90} s`);

@@ -30,6 +30,7 @@ import { Precip } from './Precip';
 import { RoadMesh } from './RoadMesh';
 import { Signs } from './Signs';
 import { Sky } from './Sky';
+import { Studio } from './Studio';
 import { LAMP_SPACING, LAMP_X, LAMP_Y, mirrored, world } from './uniforms';
 import { World } from './World';
 
@@ -68,6 +69,7 @@ export class GameRenderer {
   private sun = new DirectionalLight('#ffffff', 1);
   private ground = new GroundLight();
   private jets = new Jets();
+  readonly studio = new Studio();
   private mirror: WebGLRenderTarget | null = null;
   private post: PostFx | null = null;
   private q: QualityState | null = null;
@@ -473,6 +475,8 @@ export class GameRenderer {
     const fov = (camera.cam.fov * Math.PI) / 180;
     this.glows.setViewport(this.px.y, fov);
     this.particles.setViewport(this.px.y, fov);
+    // The real picture covers this one again before anybody sees it.
+    if (onMenu) this.studio.next(gl, scene, this.sun, this.cars);
     output.uScreen.value = this.post ? 0 : 1;
     if (this.post) {
       this.post.speed = camera.reducedMotion || onMenu ? 0 : clamp((p.kmh - 140) / 170, 0, 1) * (heli ? 0.15 : inside ? 0.2 : 1);

@@ -7,6 +7,8 @@ import { icon, skyIcon, type IconName } from './icons';
 /** What the menu shows about the world outside. */
 export interface PlaceInfo {
   city: string;
+  /** The same name in the script of the country, or nothing. */
+  local: string;
   badge: Badge;
   /** Empty when nobody knows. */
   temp: string;
@@ -74,17 +76,19 @@ export class WeatherPanel {
     const status = forced ? t(`sky_${p.choice}`) : p.live ? t(p.kind) : t(p.busy ? 'skyChecking' : 'skyNoReport');
     const pic = icon(skyIcon(p.kind, p.sunDeg));
     const temp = forced ? '' : p.temp;
+    // The name as it stands on the signs there, where that is another script.
+    const city = p.local && p.local !== p.city ? `${p.city}  ${p.local}` : p.city;
     // Names come from a web service. They are placed as text, never as markup.
     const put = (root: HTMLElement, html: string, texts: string[]): void => {
       root.innerHTML = html;
       root.querySelectorAll('[data-t]').forEach((el, i) => (el.textContent = texts[i] ?? ''));
     };
-    put(this.chip, `${pic}${temp ? '<b data-t></b>' : ''}<span><strong data-t></strong><small data-t></small></span>`, [...(temp ? [temp] : []), p.city, forced ? status : p.live ? t(`badge_${p.badge}`) : t(p.busy ? 'skyChecking' : 'skyOffline')]);
+    put(this.chip, `${pic}${temp ? '<b data-t></b>' : ''}<span><strong data-t></strong><small data-t></small></span>`, [...(temp ? [temp] : []), city, forced ? status : p.live ? t(`badge_${p.badge}`) : t(p.busy ? 'skyChecking' : 'skyOffline')]);
     this.chip.setAttribute('aria-label', `${t('weather')}: ${[p.city, temp, status].filter(Boolean).join(', ')}`);
     put(
       this.card.querySelector('.now')!,
       `${pic}${temp ? '<b data-t></b>' : ''}<span><strong data-t></strong><small data-t></small></span>`,
-      [...(temp ? [temp] : []), p.city, `${status}${forced ? '' : `. ${cap(t(`from_${p.badge}`))}`}`],
+      [...(temp ? [temp] : []), city, `${status}${forced ? '' : `. ${cap(t(`from_${p.badge}`))}`}`],
     );
     for (const b of this.card.querySelectorAll<HTMLElement>('[data-sky]')) b.setAttribute('aria-pressed', String(b.dataset.sky === p.choice));
     this.card.querySelector<HTMLElement>('[data-w="auto"]')!.hidden = p.badge === 'approx' || p.badge === 'ip';

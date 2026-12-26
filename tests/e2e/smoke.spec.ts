@@ -147,7 +147,7 @@ test('a run earns credits, credits buy a car, and a reload keeps it', async ({ p
   const earned = (await own()).credits;
   expect(earned).toBeGreaterThan(20);
   await expect(page.locator('.pay b')).toHaveText(`+${earned.toLocaleString('en-US')}`);
-  await expect(page.locator('.goal')).toContainText('Drift GT');
+  await expect(page.locator('.goal')).toContainText('Chhutki');
   await page.getByRole('button', { name: 'Garage' }).click();
   await waitState(page, 'MENU');
   const go = page.locator('.bay footer button');
@@ -156,7 +156,7 @@ test('a run earns credits, credits buy a car, and a reload keeps it', async ({ p
   await expect(page.locator('.say')).toContainText('more credits');
   await expect(go).toHaveText('Drive Street Coupe');
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.__NIGHTLINE__.credits(12_000));
+  await page.evaluate(() => window.__NIGHTLINE__.credits(28_000));
   await page.getByRole('button', { name: /^Garage/ }).click();
   await page.getByRole('button', { name: /^Drift GT/ }).click();
   await go.click();
@@ -170,7 +170,7 @@ test('a run earns credits, credits buy a car, and a reload keeps it', async ({ p
   expect(await own()).toMatchObject({ credits: 1100, car: 'drift', looks: { drift: { paint: 'blue' }, coupe: { paint: 'red' } } });
   await page.reload();
   await waitState(page, 'MENU');
-  expect(await own()).toMatchObject({ credits: 1100, car: 'drift', cars: ['coupe', 'drift'] });
+  expect(await own()).toMatchObject({ credits: 1100, car: 'drift', cars: ['coupe', 'zip', 'drift'] });
   await startRun(page);
   expect(await page.evaluate(() => window.__NIGHTLINE__.engine.sim.player.car.id)).toBe('drift');
   expect(errors).toEqual([]);
@@ -182,7 +182,7 @@ test('looking at every car and rim leaves nothing behind in the graphics card', 
   await warmed(page);
   await page.getByRole('button', { name: /^Garage/ }).click();
   const round = async (): Promise<Record<string, number>> => {
-    for (const car of ['drift', 'track', 'hyper', 'coupe']) await page.locator(`[data-car=${car}]`).click();
+    for (const car of ['zip', 'mini', 'drift', 'midsuv', 'ladder', 'track', 'hyper', 'coupe']) await page.locator(`[data-car=${car}]`).click();
     await page.getByRole('tab', { name: 'Style' }).click();
     for (const rim of ['mesh10', 'white3', 'twin5']) await page.locator(`[data-kind=rims][data-id=${rim}]`).click();
     await page.getByRole('tab', { name: 'Cars' }).click();

@@ -1,3 +1,4 @@
+import { localName } from '../config/places';
 import { Sound } from '../audio/Sound';
 import { CONFIG } from '../config/config';
 import { TUNING } from '../config/tuning';
@@ -150,6 +151,7 @@ export class GameEngine {
       garage: {
         showroom: (on) => this.setShowroom(on),
         show: (car, look) => render.dress(CARS[car], look),
+        photo: (car, look, into) => render.studio.order(CARS[car], look, into),
         face: (angle) => render.camera.face(angle),
         spin: (x, y) => render.camera.spin(x, y),
         flames: () => (render.flames = 1.8),
@@ -353,7 +355,7 @@ export class GameEngine {
     const choice = this.store.data.settings.weather;
     const { kind, sunDeg } = this.outside.read(choice);
     const temp = report.tempC === null ? '' : `${Math.round(report.tempC)}°C`;
-    return { city: place.name, badge: place.badge, temp, kind, sunDeg, live: report.live, busy, choice };
+    return { city: place.name, local: localName(place.name, place.country), badge: place.badge, temp, kind, sunDeg, live: report.live, busy, choice };
   }
 
   /** The big green signs and the screen in the car. Repainted between runs, never during one. */
