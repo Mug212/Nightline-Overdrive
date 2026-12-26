@@ -49,7 +49,7 @@ describe('generated shapes', () => {
       const near = trafficGeometry(v.kind, 0.62), far = trafficGeometry(v.kind, 0);
       sound(`${v.kind} near`, near);
       sound(`${v.kind} far`, far);
-      expect(count(near), v.kind).toBeLessThan(9500);
+      expect(count(near), v.kind).toBeLessThan(9900);
       expect(count(far), v.kind).toBeLessThan(2700);
       expect(volume(near), v.kind).toBeGreaterThan(1);
       near.computeBoundingBox();

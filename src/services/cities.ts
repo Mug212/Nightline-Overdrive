@@ -1,3 +1,5 @@
+import type { Region } from '../config/vehicles';
+
 /**
  * Bundled world cities: name, country, latitude, longitude, time zone. Used for the offline first
  * guess, city search and the distances on road signs.
@@ -159,4 +161,7 @@ export const searchCities = (query: string, n = 6): City[] => {
 const LEFT = new Set(
   'AU BD BN BT BW CY FJ GB GY HK ID IE IN JM JP KE LK LS MO MT MU MV MW MY MZ NA NP NZ PG PK SC SG SR SZ TH TT TZ UG ZA ZM ZW'.split(' '),
 );
+/** Where the roads carry rickshaws, painted trucks and yellow number plates. */
+const INDIAN = new Set(['IN', 'NP', 'BD', 'LK', 'BT', 'PK']);
+export const regionFor = (country: string): Region => (INDIAN.has(country) ? 'india' : 'world');
 export const driveSideFor = (country: string): 1 | -1 => (LEFT.has(country) ? -1 : 1);

@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { headingAt } from '../config/road';
 import { type Look, option } from '../config/style';
-import type { PlayerCar } from '../config/vehicles';
+import type { PlayerCar, Region } from '../config/vehicles';
 import type { WeatherKind } from '../config/weather';
 import { clamp, lerp } from '../core/math';
 import { Rng } from '../core/Rng';
@@ -70,6 +70,8 @@ export class GameRenderer {
   private bakeAt = 0;
   private bakeGap = 0;
   private lost = false;
+  /** New shapes wait to be sent to the graphics card, which happens in the next picture. */
+  private fresh = true;
   private resets = 0;
   readonly backlog: Backlog;
   private time = 0;
@@ -138,6 +140,13 @@ export class GameRenderer {
     });
     gl.compile(shades, camera.cam, scene);
     this.ground.compile(gl);
+  }
+
+  /** Whose streets these are. Builds what is missing, so only between runs. */
+  setRegion(region: Region): void {
+    if (region === this.cars.region) return;
+    this.cars.setRegion(region);
+    this.fresh = true;
   }
 
   buildFleet(): void {
@@ -394,6 +403,8 @@ export class GameRenderer {
     this.glows.begin();
     this.cars.stretch = camera.reducedMotion ? 0 : this.over;
     camera.over = this.over;
+    this.cars.parade = this.fresh;
+    this.fresh = false;
     this.cars.update(p, sim.traffic.cars, alpha, this.time, dt);
     this.lampGlows(s);
     this.flames = onMenu ? Math.max(0, this.flames - dt) : 0;

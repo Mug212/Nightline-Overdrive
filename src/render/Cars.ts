@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { BARRIER_D } from '../config/road';
 import { FACTORY, type Look, option } from '../config/style';
-import { CARS, type PlayerCar, VEHICLES } from '../config/vehicles';
+import { CARS, type PlayerCar, type Region, VEHICLES, type VehicleKind } from '../config/vehicles';
 import { clamp, lerp } from '../core/math';
 import type { Player } from '../sim/Player';
 import { MAX_VEHICLES } from '../sim/Traffic';
@@ -21,15 +21,44 @@ import { DRAW, ROAD_CARS, world } from './uniforms';
 import { BAY, KERB_X, World } from './World';
 
 /** Real fleet colours: mostly silver, white, black and grey, with a few that are not. */
-const PAINTS: [number, number, number][] = [
+const PAINTS: Rgb[] = [
   [0.60, 0.62, 0.64], [0.86, 0.87, 0.86], [0.045, 0.05, 0.055], [0.05, 0.10, 0.26],
   [0.42, 0.025, 0.02], [0.17, 0.18, 0.20], [0.46, 0.41, 0.32], [0.07, 0.17, 0.13],
 ];
-/** Height of the rear and front lamps by vehicle type, so halos sit on them. */
-const LAMP_AT: [rear: number, front: number][] = [[0.92, 0.76], [0.86, 0.69], [1.05, 0.88], [1.24, 0.9], [0.86, 0.84], [1.3, 0.77], [0.86, 0.69]];
+type Rgb = [number, number, number];
+/** More white than anything else, as in any Indian car park. */
+const INDIA: Rgb[] = [[0.80, 0.81, 0.80], [0.84, 0.85, 0.84], [0.56, 0.58, 0.60], [0.15, 0.16, 0.18], [0.40, 0.022, 0.018], [0.035, 0.08, 0.26], [0.16, 0.085, 0.045], [0.035, 0.038, 0.042]];
+const WHITE: Rgb = [0.78, 0.78, 0.75], ORANGE: Rgb = [0.60, 0.15, 0.015], YELLOW: Rgb = [0.66, 0.38, 0.02], RED: Rgb = [0.42, 0.02, 0.015], BLUE: Rgb = [0.03, 0.12, 0.40], GREEN: Rgb = [0.02, 0.17, 0.06], SOOT: Rgb = [0.014, 0.015, 0.018];
+const POLICE: Rgb = [0.03, 0.035, 0.05];
+/** Those that work for a living wear colours of their own. */
+const LIVERY: Partial<Record<VehicleKind, Rgb[]>> = {
+  police: [POLICE], taxi: [SOOT],
+  auto: [GREEN, SOOT, GREEN, GREEN, SOOT, GREEN, SOOT, GREEN],
+  tempo: [WHITE, YELLOW, WHITE, BLUE, WHITE, RED, WHITE, YELLOW],
+  truck: [ORANGE, BLUE, RED, YELLOW, GREEN, ORANGE, WHITE, YELLOW],
+  tipper: [YELLOW, WHITE, ORANGE, YELLOW, WHITE, BLUE, YELLOW, ORANGE],
+  citybus: [RED, BLUE, RED, GREEN, RED, RED, BLUE, GREEN],
+};
+/** What each type is painted with, for the eight paints a vehicle can draw. */
+const TINTS: Record<Region, readonly Rgb[][]> = {
+  world: VEHICLES.map((v) => LIVERY[v.kind] ?? PAINTS),
+  india: VEHICLES.map((v) => LIVERY[v.kind] ?? INDIA),
+};
+/** Height of the rear and front lamps, so halos sit on them. */
+const LAMPS: Record<VehicleKind, [rear: number, front: number]> = {
+  hatch: [0.92, 0.76], sedan: [0.86, 0.69], suv: [1.05, 0.88], van: [1.24, 0.9], semi: [0.86, 0.84], bus: [1.3, 0.77], police: [0.86, 0.69],
+  mini: [0.82, 0.715], zip: [0.89, 0.7], premium: [0.82, 0.66], cross: [0.98, 0.86], midsuv: [0.99, 0.67], ladder: [1.3, 0.885], taxi: [0.78, 0.68],
+  auto: [0.79, 0.755], tempo: [0.6, 0.81], truck: [0.76, 1.1], tipper: [0.86, 0.82], citybus: [1.13, 0.92],
+};
+const LAMP_AT = VEHICLES.map((v) => LAMPS[v.kind]);
+const indexOf = (kind: VehicleKind): number => VEHICLES.findIndex((v) => v.kind === kind);
+/** What stands at the kerb, most often the first. */
+const AT_KERB: Record<Region, number[]> = {
+  world: (['hatch', 'sedan', 'suv', 'van'] as const).map(indexOf),
+  india: (['zip', 'midsuv', 'auto', 'mini'] as const).map(indexOf),
+};
 /** What stands at the kerb: the dull colours people really buy, and never the red of the player's car. */
 const PARKED = [0, 0, 0, 1, 1, 1, 2, 2, 5, 5, 5, 3, 3, 6, 7, 0];
-const POLICE: [number, number, number] = [0.03, 0.035, 0.05];
 /** Red clips to orange in the ACES curve above about 1, so extra brightness comes from the halo. */
 const TAIL_GLOW = 0.75;
 const BRAKE_GLOW = 2.4;
@@ -189,6 +218,7 @@ const depth = bendDepth();
 const spot = { type: 0, paint: 0, nudge: 0 };
 const m = new Matrix4();
 const r = new Matrix4();
+const NOWHERE = new Matrix4().makeScale(0, 0, 0);
 
 /** Draws every vehicle from interpolated simulation state. */
 export class Cars {
@@ -199,15 +229,20 @@ export class Cars {
   head = 1;
   /** 0 to 1: how far lamps are drawn out into streaks. */
   stretch = 0;
-  private close: Fleet[];
-  private far: Fleet[];
+  private close: (Fleet | undefined)[] = [];
+  private far: (Fleet | undefined)[] = [];
   /** A few boxes each, for the cars that are only some pixels wide. */
-  private dots: Fleet[];
+  private dots: (Fleet | undefined)[] = [];
   /** Cars at the kerb. Apart from the traffic, because the wet road never needs to mirror them. */
-  private kerb: Fleet[];
+  private kerb: (Fleet | undefined)[] = [];
   /** The few of them right beside the player, in full detail. */
-  private kerbClose: Fleet[];
-  private parked: Fleet[];
+  private kerbClose: (Fleet | undefined)[] = [];
+  private parked: Fleet[] = [];
+  region: Region | null = null;
+  /** For one picture every shape is drawn, too small to see, so that the graphics card has it before the run needs it. */
+  parade = false;
+  private tier: 'low' | 'medium' | 'high' = 'medium';
+  private shadows = true;
   private contacts = new Contacts(48);
   /** Beyond this the simple body is used. */
   private lod = 60;
@@ -278,15 +313,6 @@ export class Cars {
           metalnessFactor = 0.2;
         }`,
     });
-    this.close = VEHICLES.map((v) => new Fleet(trafficGeometry(v.kind, 0.62), mat, 22, DRAW.NEAR_CARS));
-    const simple = VEHICLES.map((v) => trafficGeometry(v.kind, 0));
-    this.kerb = simple.slice(0, 4).map((g) => new Fleet(share(g), mat, 30, DRAW.FAR_CARS));
-    this.far = simple.map((g) => new Fleet(g, mat, MAX_VEHICLES + 22, DRAW.FAR_CARS));
-    this.dots = VEHICLES.map((v) => new Fleet(distantGeometry(v.kind), mat, MAX_VEHICLES, DRAW.FAR_CARS));
-    this.kerbClose = this.close.slice(0, 4).map((f) => new Fleet(share(f.mesh.geometry), mat, 12, DRAW.NEAR_CARS));
-    this.parked = [...this.kerb, ...this.kerbClose];
-    for (const f of [...this.close, ...this.far, ...this.dots, ...this.parked]) this.group.add(f.mesh);
-    for (const f of [...this.close, ...this.kerbClose]) f.mesh.castShadow = true;
     this.group.add(this.contacts.mesh);
 
     const { id, track, wheelR, wheelBase } = this.shown;
@@ -314,8 +340,34 @@ export class Cars {
     }
     this.car.add(this.underglow.mesh);
     this.group.add(this.car);
-    this.farther = [...this.far, ...this.dots];
-    this.everyone = [...this.close, ...this.far, ...this.dots, ...this.parked, this.hero, this.bonnet, ...this.spokes, ...this.blurs];
+  }
+
+  /** Builds the vehicles of a part of the world the first time they are needed. Never during a run. */
+  setRegion(region: Region): void {
+    this.region = region;
+    const mat = this.coated;
+    const enlist = (f: Fleet, shadow = false): Fleet => {
+      f.mesh.castShadow = shadow;
+      f.mesh.visible = false;
+      this.group.add(f.mesh);
+      return f;
+    };
+    VEHICLES.forEach((v, i) => {
+      if (!v[region] || this.close[i]) return;
+      this.close[i] = enlist(new Fleet(trafficGeometry(v.kind, 0.62), mat, 22, DRAW.NEAR_CARS), true);
+      this.far[i] = enlist(new Fleet(trafficGeometry(v.kind, 0), mat, MAX_VEHICLES + 22, DRAW.FAR_CARS));
+      this.dots[i] = enlist(new Fleet(distantGeometry(v.kind), mat, MAX_VEHICLES, DRAW.FAR_CARS));
+    });
+    for (const i of AT_KERB[region]) {
+      this.kerb[i] ??= enlist(new Fleet(share(this.far[i]!.mesh.geometry), mat, 30, DRAW.FAR_CARS));
+      this.kerbClose[i] ??= enlist(new Fleet(share(this.close[i]!.mesh.geometry), mat, 12, DRAW.NEAR_CARS), true);
+    }
+    const all = (list: (Fleet | undefined)[]): Fleet[] => list.filter((f): f is Fleet => !!f);
+    this.parked = [...all(this.kerb), ...all(this.kerbClose)];
+    this.farther = [...all(this.far), ...all(this.dots)];
+    this.everyone = [...all(this.close), ...this.farther, ...this.parked, this.hero, this.bonnet, ...this.spokes, ...this.blurs];
+    this.setDetail(this.tier);
+    this.shaded = this.shadows;
   }
 
   /** Puts another car or another look on show. Builds only what changed. Never during a run: it makes new shapes. */
@@ -345,6 +397,7 @@ export class Cars {
 
   /** Lacquer costs a second look at the sky per pixel, so Low goes without. */
   setDetail(tier: 'low' | 'medium' | 'high'): void {
+    this.tier = tier;
     for (const f of this.everyone) f.mesh.material = tier === 'low' ? this.plain : this.coated;
     this.thrift.value = tier === 'high' ? 0 : 1;
     this.lod = tier === 'high' ? 45 : tier === 'medium' ? 21 : 16;
@@ -353,10 +406,13 @@ export class Cars {
     this.kerbReach = tier === 'high' ? 130 : tier === 'medium' ? 95 : 0;
     this.kerbNear = tier === 'high' ? 30 : 12;
     // Elsewhere the soft shade under them has to do: a real shadow means drawing each one twice.
-    for (const f of this.kerbClose) f.mesh.castShadow = tier === 'high';
+    for (const f of this.kerbClose) if (f) f.mesh.castShadow = tier === 'high';
   }
 
   update(player: Player, cars: readonly Vehicle[], alpha: number, time: number, dt: number): void {
+    const { region } = this;
+    if (!region) return;
+    if (this.parade) for (const f of this.everyone) if (f.capacity > 1) f.push(NOWHERE, POLICE, 0, 0, 0, 0);
     const ps = lerp(player.prevS, player.s, alpha);
     const night = world.uNight.value;
     // Everyone drives with lamps on in the dark and in bad weather.
@@ -382,18 +438,19 @@ export class Cars {
       m.makeRotationY(heading + drift - c.yaw);
       m.setPosition(x, 0, z);
       const moving = c.laneState !== LaneState.Cruise ? Math.sign(c.lane - c.fromLane) : 0;
-      const left = moving < 0 ? blink * 4 : 0;
-      const right = moving > 0 ? blink * 4 : 0;
+      const left = moving < 0 || c.hazard ? blink * 4 : 0;
+      const right = moving > 0 || c.hazard ? blink * 4 : 0;
       const tail = c.braking ? BRAKE_GLOW : TAIL_GLOW * lit;
-      const police = VEHICLES[c.type]!.kind === 'police';
+      const tints = TINTS[region][c.type]!;
       const away = Math.abs(z);
       const set = away < this.lod ? this.close : away < this.dot ? this.far : this.dots;
-      set[c.type]!.push(m, police ? POLICE : PAINTS[c.paint]!, 0.3 + 6 * lit, tail, left, right);
+      set[c.type]?.push(m, tints[c.paint % tints.length]!, 0.3 + 6 * lit, tail, left, right);
       if (z < 60) this.addGlows(c, x, z, left, right, lit);
       this.offerToRoad(c, x, z);
     }
     this.park(ps, lit);
     this.close.forEach((f, i) => {
+      if (!f) return;
       this.far[i]!.borrow(f, f.n);
       f.flush();
       this.far[i]!.flush();
@@ -411,14 +468,15 @@ export class Cars {
 
   /** Off when nothing throws a shadow. */
   set shaded(on: boolean) {
+    this.shadows = on;
     for (const f of this.everyone) f.mesh.receiveShadow = on;
   }
 
   /** The reflection is drawn with the simple bodies only. */
   setMirror(on: boolean): void {
-    for (const f of this.far) f.show(on && !this.bare);
+    for (const f of this.far) f?.show(on && !this.bare);
     if (this.bare) for (const { mesh } of this.farther) mesh.visible = !on && mesh.count > 0;
-    for (const f of this.close) f.mesh.visible = !on && f.mesh.count > 0;
+    for (const f of this.close) if (f) f.mesh.visible = !on && f.mesh.count > 0;
     for (const { mesh } of this.parked) mesh.visible = !on && mesh.count > 0;
     this.contacts.mesh.visible = !on && this.contacts.mesh.count > 0;
     // The driver cannot see the reflection of the own car.
@@ -431,11 +489,11 @@ export class Cars {
     for (let bay = Math.max(0, Math.floor((ps - 12) / BAY)); this.kerbReach > 0 && bay <= last; bay++) {
       for (let side = -1; side <= 1; side += 2) {
         if (!World.parked(bay, side, spot)) continue;
-        const type = spot.type < 0.36 ? 0 : spot.type < 0.68 ? 1 : spot.type < 0.9 ? 2 : 3;
+        const type = AT_KERB[this.region!][spot.type < 0.36 ? 0 : spot.type < 0.68 ? 1 : spot.type < 0.9 ? 2 : 3]!, tints = TINTS[this.region!][type]!;
         const a = spot.nudge, z = ps - (bay + 0.5) * BAY - (a - 0.5);
         m.makeRotationY((side > 0 ? 0 : Math.PI) + (a - 0.5) * 0.05);
         m.setPosition(side * (KERB_X + a * 0.35), 0, z);
-        (Math.abs(z) < this.kerbNear ? this.kerbClose : this.kerb)[type]!.push(m, PAINTS[PARKED[Math.floor(spot.paint * PARKED.length)]!]!, 0.25, 0.05 * lit, 0, 0);
+        (Math.abs(z) < this.kerbNear ? this.kerbClose : this.kerb)[type]!.push(m, tints[PARKED[Math.floor(spot.paint * PARKED.length)]! % tints.length]!, 0.25, 0.05 * lit, 0, 0);
         this.contacts.push(m, VEHICLES[type]!.halfW, VEHICLES[type]!.halfL);
       }
     }
@@ -476,10 +534,12 @@ export class Cars {
 
   /** Lamps stay visible as points far beyond the range where the bodies are readable. */
   private addGlows(c: Vehicle, x: number, z: number, left: number, right: number, lit: number): void {
-    const w = c.halfW * 0.84;
+    let w = c.halfW * 0.84;
     const [rear, front] = LAMP_AT[c.type]!;
     if (c.dir === -1) {
       if (lit < 0.03) return;
+      // A rickshaw has one lamp in the middle, so both halos sit there.
+      if (c.halfL < 1.5) w = 0;
       const face = z + c.halfL + 0.15;
       this.glows.add(x - w, front, face, 0.9, 0.94, 1, 1.5, 1.25 * lit);
       this.glows.add(x + w, front, face, 0.9, 0.94, 1, 1.5, 1.25 * lit);

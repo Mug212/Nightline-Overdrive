@@ -1,6 +1,7 @@
 import type { BufferGeometry } from 'three';
 import { VEHICLES, type VehicleKind } from '../config/vehicles';
 import { CarBuilder, KERB, PART, type BodySpec } from './CarBuilder';
+import { distantIndian, isPassenger, passenger, worker } from './indian';
 
 export const GLASS = '#0b0e12';
 export const BLACK = '#0a0b0d';
@@ -37,7 +38,10 @@ export const trafficGeometry = (kind: VehicleKind, detail: number): BufferGeomet
   const g = new CarBuilder(detail);
   const spec = VEHICLES.find((v) => v.kind === kind)!;
   const L = spec.halfL * 2, W = spec.halfW * 2, H = spec.height;
-  if (kind === 'semi') semi(g, L, W, H);
+  const work = worker(kind);
+  if (work) work(g, L, W, H);
+  else if (isPassenger(kind)) wheels(g, passenger(g, kind, L, W), kind === 'mini' ? 0.17 : 0.215);
+  else if (kind === 'semi') semi(g, L, W, H);
   else if (kind === 'bus') bus(g, L, W, H);
   else if (kind === 'van') van(g, L, W, H);
   else {
@@ -55,6 +59,7 @@ export const distantGeometry = (kind: VehicleKind): BufferGeometry => {
   const g = new CarBuilder(0);
   const spec = VEHICLES.find((v) => v.kind === kind)!;
   const L = spec.halfL * 2, W = spec.halfW * 2, H = spec.height, wx = spec.halfW;
+  if (distantIndian(g, kind, L, W, H)) return g.build();
   /** From y0 to y1 and from the nose, 0, to the tail, 1. */
   const slab = (y0: number, y1: number, t0: number, t1: number, w: number, color: string, part: number, top = 1): void =>
     void g.box(0, (y0 + y1) / 2, ((t0 + t1) / 2 - 0.5) * L, w, y1 - y0, (t1 - t0) * L, color, part, 0, top);
@@ -146,11 +151,12 @@ const GLYPHS: Record<string, [number, number, number, number][]> = {
 /** Every character a plate can carry. */
 export const LETTERS = Object.keys(GLYPHS).join('');
 
-interface Type { axis: 'front' | 'rear'; w: number; h: number; step: number; t: number; color: string; part: number; lift: number }
+export interface Type { axis: 'front' | 'rear'; w: number; h: number; step: number; t: number; color: string; part: number; lift: number }
 const PLATE_TYPE: Type = { axis: 'rear', w: 0.037, h: 0.062, step: 0.065, t: 0.0058, color: '#101215', part: PART.TRIM, lift: 0.015 };
 const ROUTE_TYPE: Type = { axis: 'front', w: 0.105, h: 0.17, step: 0.158, t: 0.013, color: '#ffb24a', part: PART.CABIN, lift: 0.016 };
 
-const letters = (g: CarBuilder, text: string, y: number, o: Type = PLATE_TYPE): void => {
+/** at puts the text on a flat board across the car at that z, instead of on the body. */
+export const letters = (g: CarBuilder, text: string, y: number, o: Type = PLATE_TYPE, at?: number): void => {
   const { w, h, step, t } = o;
   // Who looks at the nose sees x run the other way.
   const m = o.axis === 'rear' ? 1 : -1;
@@ -162,21 +168,24 @@ const letters = (g: CarBuilder, text: string, y: number, o: Type = PLATE_TYPE): 
       const dx = ((b[0] - a[0]) / len) * t, dy = ((b[1] - a[1]) / len) * t;
       const p = dx * m, q = dy * m;
       // Each stroke reaches a little past its ends, so corners close.
-      g.decal(o.axis, [[a[0] - dx + q, a[1] - dy - p], [b[0] + dx + q, b[1] + dy - p], [b[0] + dx - q, b[1] + dy + p], [a[0] - dx - q, a[1] - dy + p]], o.color, o.part, { lift: o.lift, nu: 1, nv: 1 });
+      const c: [[number, number], [number, number], [number, number], [number, number]] = [[a[0] - dx + q, a[1] - dy - p], [b[0] + dx + q, b[1] + dy - p], [b[0] + dx - q, b[1] + dy + p], [a[0] - dx - q, a[1] - dy + p]];
+      if (at === undefined) g.decal(o.axis, c, o.color, o.part, { lift: o.lift, nu: 1, nv: 1 });
+      else g.quad([...c[0], at], [...c[1], at], [...c[2], at], [...c[3], at], o.color, o.part);
     }
   });
 };
 
-export const plate = (g: CarBuilder, axis: 'front' | 'rear', y: number, text = ''): void => {
+/** Yellow plates are for those who drive for a living. */
+export const plate = (g: CarBuilder, axis: 'front' | 'rear', y: number, text = '', color = '#d9dad4'): void => {
   const q = (w: number, h: number): [[number, number], [number, number], [number, number], [number, number]] => {
     const s = axis === 'rear' ? 1 : -1;
     return [[-w * s, y - h], [w * s, y - h], [w * s, y + h], [-w * s, y + h]];
   };
   g.decal(axis, q(0.28, 0.075), BLACK, PART.TRIM, { lift: 0.006, nu: 2, nv: 1 });
-  g.decal(axis, q(0.26, 0.058), '#d9dad4', PART.PLATE, { lift: 0.012, nu: 2, nv: 1 });
+  g.decal(axis, q(0.26, 0.058), color, PART.PLATE, { lift: 0.012, nu: 2, nv: 1 });
   if (!near(g)) return;
   if (text) {
-    letters(g, text, y);
+    letters(g, text, y, axis === 'rear' ? PLATE_TYPE : { ...PLATE_TYPE, axis });
     return;
   }
   // Dark strokes where the characters sit.

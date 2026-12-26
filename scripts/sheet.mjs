@@ -7,7 +7,14 @@ const [set = 'car', quality = 'high'] = process.argv.slice(2);
 mkdirSync('.shots', { recursive: true });
 /** w weather, at road position, v view, e fixed eye [x, y, z, look x, y, z, fov], k vehicle to show, steps, side */
 const day = ['clear', 38], gold = ['clear', 4, 0.15], rain = ['rain', -40], night = ['clear', -30];
+const IND = ['mini', 'zip', 'premium', 'cross', 'midsuv', 'ladder', 'taxi', 'auto', 'tempo', 'truck', 'tipper', 'citybus'];
+const size = (k) => ({ truck: 1.65, tipper: 1.45, citybus: 1.7 })[k] ?? (k === 'auto' ? 0.8 : 1);
 const SETS = {
+  india: IND.map((k) => ({ w: day, at: 1500, k, r: 'india', e: [-3.5, 1.3, -5.2, 0, 0.75, 0, 42], far: size(k) })),
+  indiaback: IND.map((k) => ({ w: day, at: 1500, k, r: 'india', e: [3.3, 1.4, 5.4, 0, 0.75, 0, 42], far: size(k) })),
+  indiaside: IND.map((k) => ({ w: ['cloudy', 30], at: 1500, k, r: 'india', e: [-6, 1.0, 0.3, 0, 0.75, 0, 44], far: size(k) })),
+  indianight: ['zip', 'midsuv', 'auto', 'truck', 'tipper', 'citybus'].map((k) => ({ w: rain, at: 200, k, r: 'india', e: [2.8, 1.4, 5.8, 0, 0.75, 0, 42], far: size(k) })),
+  indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
   car: [
     { w: day, at: 1500, e: [1.7, 1.15, 4.6, 0.1, 0.55, 1.2, 40] },
     { w: day, at: 1500, e: [-2.7, 0.95, -4.7, 0, 0.5, -1, 40] },
@@ -65,7 +72,7 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
     // Off the clock: the sheet decides when a frame is drawn.
     E.tick = () => {};
     for (const [i, s] of shots.entries()) {
-      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
+      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.r ?? 'world'); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
       E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
       R.camera.update = update;
       for (let k = 0; k < (s.steps ?? 700); k++) E.step();

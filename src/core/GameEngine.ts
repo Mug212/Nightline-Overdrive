@@ -1,7 +1,7 @@
 import { Sound } from '../audio/Sound';
 import { CONFIG } from '../config/config';
 import { TUNING } from '../config/tuning';
-import { CARS, VEHICLES } from '../config/vehicles';
+import { CARS, type Region, VEHICLES } from '../config/vehicles';
 import { InputManager, type InputAction } from '../input/InputManager';
 import type { GameRenderer } from '../render/GameRenderer';
 import { CHOICES, WEATHER, type WeatherChoice, type WeatherKind } from '../config/weather';
@@ -72,6 +72,7 @@ export class GameEngine {
   private lostTaps = 0;
   private sky: OutsideNow;
   private side: 1 | -1 = 1;
+  private region: Region = 'world';
   private skyAge = 0;
   /** Kinds of picture whose cost is known. */
   private timed = new Map<string, { cost: number; scale: number; rough: boolean }>();
@@ -385,12 +386,12 @@ export class GameEngine {
 
   /** Takes over the sky, the signs and the drive side of the place, if they have changed. */
   private lookOutside(seconds: number): void {
-    const before = this.side;
+    const before = `${this.side}${this.region}`;
     this.applySide();
     const next = this.forced ?? this.outside.read(this.store.data.settings.weather);
     if (next.kind !== this.sky.kind || Math.abs(next.sunDeg - this.sky.sunDeg) > 0.5) this.setSky(seconds);
     this.showPlace();
-    if (this.side !== before && this.fsm.state === 'MENU') this.fillMenuRoad();
+    if (`${this.side}${this.region}` !== before && this.fsm.state === 'MENU') this.fillMenuRoad();
   }
 
   private fillMenuRoad(): void {
@@ -405,6 +406,8 @@ export class GameEngine {
   private applySide(): void {
     const side = this.outside.side(this.store.data.settings.side);
     if (this.runOptions.driveSide === undefined) this.side = side;
+    this.region = this.runOptions.region ?? this.outside.region();
+    this.render.setRegion(this.region);
     // The driver sits next to the centre line.
     this.render.setSeat((this.runOptions.driveSide ?? side) === 1 ? -1 : 1);
   }
@@ -447,7 +450,7 @@ export class GameEngine {
   private resetSim(opts: SimOptions): number {
     const seed = this.nextSeed ?? (Date.now() ^ (performance.now() * 1000)) >>> 0;
     this.applySide();
-    this.sim.reset(seed, { driveSide: this.side, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, mode: this.store.data.settings.drive, ...opts });
+    this.sim.reset(seed, { driveSide: this.side, region: this.region, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, mode: this.store.data.settings.drive, ...opts });
     this.sound.setEngine(this.sim.player.car.engine, false);
     this.bot.reset(this.sim);
     this.loop.reset();

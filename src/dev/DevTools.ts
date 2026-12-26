@@ -1,6 +1,6 @@
 import { TUNING } from '../config/tuning';
 import { FACTORY, type Look } from '../config/style';
-import { type CarId, CARS, VEHICLES } from '../config/vehicles';
+import { type CarId, CARS, type Region, VEHICLES } from '../config/vehicles';
 import type { GameEngine } from '../core/GameEngine';
 import { WEATHER, type WeatherKind } from '../config/weather';
 import { type View, VIEWS } from '../render/CameraRig';
@@ -28,6 +28,7 @@ export const installDevTools = (engine: GameEngine): void => {
     seed: (n: number | null) => void (engine.nextSeed = n),
     difficulty: (n?: number) => void (engine.runOptions.fixedDifficulty = n),
     side: (s: 1 | -1) => void (engine.runOptions.driveSide = s),
+    region: (r: Region) => void (engine.runOptions.region = r),
     bot: (on: boolean) => void (engine.autopilot = on),
     /** Forces a sky. sunDeg is the height of the sun, azimuth 0 is straight ahead. */
     weather: (kind: WeatherKind, sunDeg: number, azimuth = 0.5) => engine.forceWeather(kind, sunDeg, azimuth),

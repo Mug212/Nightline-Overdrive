@@ -1,6 +1,7 @@
 import { PRESETS, WEATHER, type WeatherChoice, type WeatherKind } from '../config/weather';
 import { clamp } from '../core/math';
-import { driveSideFor, nearestCities } from './cities';
+import type { Region } from '../config/vehicles';
+import { driveSideFor, nearestCities, regionFor } from './cities';
 import { moonPhase, sunAt } from './SunMoon';
 import type { WeatherSync } from './WeatherSync';
 
@@ -62,6 +63,10 @@ export class Outside {
       temp: report.tempC === null || choice !== 'live' ? '' : `${Math.round(report.tempC)}°C`,
       near: nearestCities(place, 4).map((n) => ({ name: n.city.name, km: n.km })),
     };
+  }
+
+  region(): Region {
+    return regionFor(this.sync.place.country);
   }
 
   side(setting: SideSetting): 1 | -1 {
