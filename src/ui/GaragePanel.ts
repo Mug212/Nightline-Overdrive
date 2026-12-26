@@ -32,7 +32,7 @@ type Wish = { kind: 'car'; id: CarId } | { kind: StyleKind; id: string } | { kin
 /** Each value tells more is better, so the bars can be compared at a glance. */
 const STATS: [name: TextKey, of: (s: CarStats) => number][] = [
   ['statTop', (s) => s.top], ['statAccel', (s) => s.accel], ['statGrip', (s) => s.lateral / s.response ** 0.5 / s.slide ** 0.3],
-  ['statBrakes', (s) => s.brake], ['statDraft', (s) => s.draft], ['statTank', (s) => s.tank],
+  ['statBrakes', (s) => s.brake], ['statDraft', (s) => s.draft], ['statTank', (s) => s.tank], ['statTough', (s) => s.tough],
 ];
 const RANGE = STATS.map(([, of]) => {
   const all = CAR_IDS.map((id) => of(CARS[id].stats));

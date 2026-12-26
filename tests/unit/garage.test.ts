@@ -72,7 +72,7 @@ describe('buying', () => {
   });
   it('names the cheapest missing car as the goal, and none when all are owned', () => {
     const { g } = rich(4000);
-    expect(g.goal()).toEqual({ car: 'drift', price: CARS.drift.price, missing: CARS.drift.price - 4000 });
+    expect(g.goal()).toEqual({ car: 'mini', price: CARS.mini.price, missing: CARS.mini.price - 4000 });
     g.earn(1e6);
     for (const id of CAR_IDS) g.buyCar(id);
     expect(g.goal()).toBeNull();

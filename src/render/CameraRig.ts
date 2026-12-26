@@ -2,6 +2,7 @@ import { PerspectiveCamera } from 'three';
 import { TUNING } from '../config/tuning';
 import { clamp, damp, lerp } from '../core/math';
 import type { ViewSetting } from '../safety/SafeStorage';
+import type { PlayerCar } from '../config/vehicles';
 import type { Player } from '../sim/Player';
 import { bendAt } from './bend';
 
@@ -29,6 +30,9 @@ export class CameraRig {
   private head = 0;
   private t = 0;
   private portrait = false;
+  private seatUp = 0;
+  private seatIn = 1;
+  private roof = 0;
   private orbit = 0;
   /** The garage: one car on an empty road, turned by hand. */
   showroom = false;
@@ -42,6 +46,13 @@ export class CameraRig {
 
   get inside(): boolean {
     return this.view === 'cockpit';
+  }
+
+  /** A higher seat, and a chase camera that still sees over the roof. */
+  fit(car: PlayerCar): void {
+    this.seatUp = car.lift;
+    this.seatIn = car.cabin;
+    this.roof = Math.max(0, car.height - 1.27);
   }
 
   resize(aspect: number): void {
@@ -171,9 +182,9 @@ export class CameraRig {
     const tall = this.portrait;
     this.setFov(
       lerp(C.fovMin, C.fovMax, Math.pow(pace, 1.1) * (motion < 1 ? 0.35 : 1)) + (this.kick * C.nitroFov + this.over * C.overFov) * motion + (tall ? C.portraitFov : 0), dt);
-    const height = C.height + (tall ? C.portraitHeight : 0);
+    const height = C.height + this.roof * 0.75 + (tall ? C.portraitHeight : 0);
     // Acceleration lets the car pull away, braking brings it back.
-    const dist = C.distance + (tall ? C.portraitDistance : 0) - C.dollyIn * pace + this.surge * C.surge * motion + this.kick * 0.5 * motion;
+    const dist = C.distance + this.roof * 0.6 + (tall ? C.portraitDistance : 0) - C.dollyIn * pace + this.surge * C.surge * motion + this.kick * 0.5 * motion;
     const jx = this.jit(71, 47.3) * amp * C.shake;
     const jy = this.jit(83.1, 59.7) * amp * C.shake;
     const swing = this.swing * C.swing;
@@ -182,7 +193,7 @@ export class CameraRig {
     const road = bendAt(s, ahead * 2.2, 0) * 0.42;
     const rise = bendAt(s, ahead * 2.2, 1) * 0.5;
     this.cam.up.set(0, 1, 0);
-    this.cam.lookAt(this.look * 0.88 + road + jx * 0.5 + swing * 6, (tall ? 0.2 : 0.62) + rise, -ahead);
+    this.cam.lookAt(this.look * 0.88 + road + jx * 0.5 + swing * 6, (tall ? 0.2 : 0.62) + this.roof * 0.5 + rise, -ahead);
     const roll = lerp(p.prevRoll, p.roll, alpha) * C.bank * motion;
     this.cam.rotateZ(-clamp(roll, -0.1, 0.1));
   }
@@ -202,8 +213,8 @@ export class CameraRig {
     const jx = this.jit(71, 47.3) * amp * shake;
     const jy = this.jit(97, 61.7) * (amp + buzz) * shake;
     // The driver's head lags the car a little under load.
-    const lx = cockpit ? EYE.x * this.seat - p.vl * 0.006 * motion : 0;
-    const ly = cockpit ? EYE.y : 1.12;
+    const lx = cockpit ? EYE.x * this.seatIn * this.seat - p.vl * 0.006 * motion : 0;
+    const ly = (cockpit ? EYE.y : 1.12) + this.seatUp;
     const lz = cockpit ? EYE.z + this.surge * 0.0022 * motion : -0.62;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cam = this.cam;

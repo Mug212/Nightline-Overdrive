@@ -41,11 +41,12 @@ export const VEHICLES: readonly VehicleSpec[] = [
   { kind: 'citybus', halfL: 5.7, halfW: 1.25, height: 3.1, pace: 0.9, heavy: true, india: [4, 8] },
 ];
 
-export const CAR_IDS = ['coupe', 'drift', 'track', 'hyper'] as const;
+/** In the order of their prices. mini, zip, midsuv and ladder are the same shapes that drive on Indian roads. */
+export const CAR_IDS = ['coupe', 'zip', 'mini', 'drift', 'midsuv', 'ladder', 'track', 'hyper'] as const;
 export type CarId = (typeof CAR_IDS)[number];
-export type EngineKind = 'v8' | 'six' | 'four' | 'twelve';
+export type EngineKind = 'v8' | 'six' | 'four' | 'twelve' | 'three' | 'diesel';
 
-/** How a car differs from the coupe. 1 is the same, 1.1 is a tenth more. All four can beat the same traffic. */
+/** How a car differs from the coupe. 1 is the same, 1.1 is a tenth more. All of them can beat the same traffic. */
 export interface CarStats {
   accel: number;
   /** Top speed, with and without nitro. */
@@ -61,11 +62,13 @@ export interface CarStats {
   draft: number;
   /** How long a full nitro tank lasts. */
   tank: number;
+  /** How many knocks it takes. */
+  tough: number;
 }
 
 export interface PlayerCar {
   id: CarId;
-  /** Night Credits. The first one is free. */
+  /** Night Credits. Two of them are free. */
   price: number;
   halfL: number;
   halfW: number;
@@ -77,6 +80,9 @@ export interface PlayerCar {
   /** The exhaust pipes: across, and their height. */
   pipes: readonly number[];
   pipeY: number;
+  /** How much higher the driver sits than in the coupe, m, and how wide the cabin is against it. */
+  lift: number;
+  cabin: number;
   engine: EngineKind;
   stats: CarStats;
 }
@@ -89,25 +95,53 @@ export const CARS: Record<CarId, PlayerCar> = {
   coupe: {
     id: 'coupe', price: 0, engine: 'v8',
     halfL: 2.22, halfW: 0.95, height: 1.24, wheelBase: 2.62, track: 1.6, wheelR: 0.34,
-    pipes: [-0.6, -0.46, 0.46, 0.6], pipeY: 0.325,
-    stats: { accel: 1, top: 1, brake: 1, lateral: 1, response: 1, slide: 1, draft: 1, tank: 1 },
+    pipes: [-0.6, -0.46, 0.46, 0.6], pipeY: 0.325, lift: 0, cabin: 1,
+    stats: { accel: 1, top: 1, brake: 1, lateral: 1, response: 1, slide: 1, draft: 1, tank: 1, tough: 1 },
+  },
+  // Light and quick on its feet.
+  zip: {
+    id: 'zip', price: 0, engine: 'four',
+    halfL: 1.93, halfW: 0.86, height: 1.52, wheelBase: 2.45, track: 1.5, wheelR: 0.315,
+    pipes: [-0.54, -0.42], pipeY: 0.265, lift: 0.19, cabin: 0.93,
+    stats: { accel: 1.02, top: 0.96, brake: 1.08, lateral: 1.07, response: 0.88, slide: 1.05, draft: 1.2, tank: 0.95, tough: 0.95 },
+  },
+  // Fits through gaps that others only look at. One hard knock is felt.
+  mini: {
+    id: 'mini', price: 14000, engine: 'three',
+    halfL: 1.74, halfW: 0.75, height: 1.5, wheelBase: 2.3, track: 1.31, wheelR: 0.275,
+    pipes: [-0.44, -0.34], pipeY: 0.245, lift: 0.16, cabin: 0.88,
+    stats: { accel: 0.98, top: 0.93, brake: 1.1, lateral: 1.15, response: 0.78, slide: 0.9, draft: 1.5, tank: 0.85, tough: 0.7 },
   },
   drift: {
-    id: 'drift', price: 10000, engine: 'six',
+    id: 'drift', price: 26000, engine: 'six',
     halfL: 2.24, halfW: 0.93, height: 1.27, wheelBase: 2.66, track: 1.58, wheelR: 0.335,
-    pipes: [0.44, 0.62], pipeY: 0.3,
-    stats: { accel: 1.02, top: 0.99, brake: 0.95, lateral: 0.98, response: 1.12, slide: 1.35, draft: 1.7, tank: 1.05 },
+    pipes: [0.44, 0.62], pipeY: 0.3, lift: 0, cabin: 1,
+    stats: { accel: 1.02, top: 0.99, brake: 0.95, lateral: 0.98, response: 1.12, slide: 1.35, draft: 1.7, tank: 1.05, tough: 0.95 },
+  },
+  // Does nothing badly and goes on for ever.
+  midsuv: {
+    id: 'midsuv', price: 34000, engine: 'four',
+    halfL: 2.16, halfW: 0.89, height: 1.64, wheelBase: 2.68, track: 1.54, wheelR: 0.352,
+    pipes: [-0.58, 0.58], pipeY: 0.31, lift: 0.29, cabin: 0.96,
+    stats: { accel: 1, top: 0.97, brake: 1.02, lateral: 0.98, response: 1.08, slide: 0.95, draft: 1.25, tank: 1.35, tough: 1.35 },
+  },
+  // Heavy, tall and hard to hurt.
+  ladder: {
+    id: 'ladder', price: 42000, engine: 'diesel',
+    halfL: 2.28, halfW: 0.92, height: 1.9, wheelBase: 2.8, track: 1.58, wheelR: 0.385,
+    pipes: [0.5, 0.64], pipeY: 0.36, lift: 0.39, cabin: 0.98,
+    stats: { accel: 1.04, top: 0.95, brake: 0.88, lateral: 0.92, response: 1.18, slide: 1.15, draft: 1.4, tank: 1.5, tough: 1.8 },
   },
   track: {
-    id: 'track', price: 50000, engine: 'four',
+    id: 'track', price: 60000, engine: 'four',
     halfL: 2.18, halfW: 0.95, height: 1.2, wheelBase: 2.56, track: 1.62, wheelR: 0.34,
-    pipes: [-0.07, 0.07], pipeY: 0.33,
-    stats: { accel: 1.06, top: 0.97, brake: 1.3, lateral: 1.12, response: 0.8, slide: 0.8, draft: 0.9, tank: 0.7 },
+    pipes: [-0.07, 0.07], pipeY: 0.33, lift: 0, cabin: 1,
+    stats: { accel: 1.06, top: 0.97, brake: 1.3, lateral: 1.12, response: 0.8, slide: 0.8, draft: 0.9, tank: 0.7, tough: 0.85 },
   },
   hyper: {
-    id: 'hyper', price: 120000, engine: 'twelve',
+    id: 'hyper', price: 115000, engine: 'twelve',
     halfL: 2.25, halfW: 0.96, height: 1.1, wheelBase: 2.7, track: 1.62, wheelR: 0.35,
-    pipes: [-0.13, 0.13], pipeY: 0.56,
-    stats: { accel: 1.16, top: 1.07, brake: 0.74, lateral: 0.96, response: 1.04, slide: 0.9, draft: 0.8, tank: 1.1 },
+    pipes: [-0.13, 0.13], pipeY: 0.56, lift: 0, cabin: 1,
+    stats: { accel: 1.16, top: 1.07, brake: 0.74, lateral: 0.96, response: 1.04, slide: 0.9, draft: 0.8, tank: 1.1, tough: 0.8 },
   },
 };

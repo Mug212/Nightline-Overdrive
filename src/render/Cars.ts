@@ -63,7 +63,7 @@ const PARKED = [0, 0, 0, 1, 1, 1, 2, 2, 5, 5, 5, 3, 3, 6, 7, 0];
 const TAIL_GLOW = 0.75;
 const BRAKE_GLOW = 2.4;
 /** The height of the middle brake light on each car. */
-const BRAKE_Y = { coupe: 0.75, drift: 0.735, track: 0.65, hyper: 0.7 } as const;
+const BRAKE_Y = { coupe: 0.75, zip: 0.89, mini: 0.82, midsuv: 0.99, ladder: 1.09, drift: 0.735, track: 0.65, hyper: 0.7 } as const;
 /** The same shape with its own slot for paint and lamps. */
 const share = (geo: BufferGeometry): BufferGeometry => {
   const g = new BufferGeometry();
@@ -72,15 +72,15 @@ const share = (geo: BufferGeometry): BufferGeometry => {
 };
 
 /** Bonnet and door mirrors: all a driver sees of the outside of the car. */
-const front = (geo: BufferGeometry): BufferGeometry => {
+const front = (geo: BufferGeometry, { lift, cabin }: PlayerCar): BufferGeometry => {
   const g = share(geo);
   const pos = geo.attributes.position!, part = geo.attributes.aPart!, idx = geo.index!;
   const keep: number[] = [];
   for (let i = 0; i < idx.count; i += 3) {
     const tri = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
     // Nothing above the bonnet: the windscreen of a car with its cabin far forward starts here too.
-    const nose = tri.every((v) => pos.getZ(v) < -0.72 && pos.getY(v) > 0.35 && pos.getY(v) < 0.87 && Math.abs(part.getX(v) - PART.GLASS) > 0.4);
-    const mirror = tri.every((v) => Math.abs(pos.getX(v)) > 0.88 && pos.getY(v) > 0.78 && pos.getZ(v) < 0);
+    const nose = tri.every((v) => pos.getZ(v) < -0.72 && pos.getY(v) > 0.35 && pos.getY(v) < 0.87 + lift && Math.abs(part.getX(v) - PART.GLASS) > 0.4);
+    const mirror = tri.every((v) => Math.abs(pos.getX(v)) > 0.982 * cabin - 0.102 && pos.getY(v) > 0.78 + lift && pos.getZ(v) < 0);
     if (nose || mirror) keep.push(...tri);
   }
   return g.setIndex(keep);
@@ -319,7 +319,7 @@ export class Cars {
     const shell = heroGeometry(id, this.look.plate);
     const rim = option('rims', this.look.rims);
     this.hero = new Fleet(shell, mat, 1);
-    this.bonnet = new Fleet(front(shell), mat, 1);
+    this.bonnet = new Fleet(front(shell, this.shown), mat, 1);
     this.hero.mesh.castShadow = true;
     this.body.add(this.hero.mesh, this.bonnet.mesh);
     this.car.add(this.body);
@@ -376,7 +376,7 @@ export class Cars {
     if (other || look.plate !== this.look.plate) {
       const shell = heroGeometry(car.id, look.plate);
       this.hero.reshape(shell);
-      this.bonnet.reshape(front(shell));
+      this.bonnet.reshape(front(shell, car));
     }
     if (other || look.rims !== this.look.rims) {
       const rim = option('rims', look.rims);

@@ -315,6 +315,8 @@ export class GameRenderer {
   /** Which car stands there, and its paint, rims, plate, underglow and flames. */
   dress(car: PlayerCar, look: Look): void {
     this.cars.dress(car, look);
+    this.cockpit.fit(car.lift, car.cabin);
+    this.camera.fit(car);
     this.jets.dress(car, option('flame', look.flame));
   }
 
@@ -554,7 +556,7 @@ export class GameRenderer {
       out.y = this.h * (v === 'hood' ? 0.8 : 0.66);
       return;
     }
-    this.anchor.set(lerp(p.prevD, p.d, alpha), 1.02, v === 'heli' ? 4 : 0.95).project(this.camera.cam);
+    this.anchor.set(lerp(p.prevD, p.d, alpha), p.car.height * 0.82, v === 'heli' ? 4 : 0.95).project(this.camera.cam);
     out.x = (this.anchor.x * 0.5 + 0.5) * this.w;
     out.y = (0.5 - this.anchor.y * 0.5) * this.h;
   }

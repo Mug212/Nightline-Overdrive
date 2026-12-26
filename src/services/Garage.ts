@@ -12,7 +12,7 @@ export interface Owned {
   looks: Record<CarId, Look>;
 }
 
-export const newOwned = (): Owned => ({ credits: 0, car: 'coupe', cars: ['coupe'], styles: [], looks: structuredClone(FACTORY) });
+export const newOwned = (): Owned => ({ credits: 0, car: 'coupe', cars: CAR_IDS.filter((id) => CARS[id].price === 0), styles: [], looks: structuredClone(FACTORY) });
 
 const MAX_CREDITS = 1e9;
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -22,7 +22,7 @@ export const parseOwned = (raw: unknown): Owned => {
   const o = newOwned(), d = record(raw);
   if (typeof d.credits === 'number' && Number.isFinite(d.credits)) o.credits = Math.min(MAX_CREDITS, Math.max(0, Math.floor(d.credits)));
   const cars: unknown[] = Array.isArray(d.cars) ? d.cars : [];
-  o.cars = CAR_IDS.filter((id) => id === 'coupe' || cars.includes(id));
+  o.cars = CAR_IDS.filter((id) => CARS[id].price === 0 || cars.includes(id));
   if (o.cars.includes(d.car as CarId)) o.car = d.car as CarId;
   const styles: unknown[] = Array.isArray(d.styles) ? d.styles : [];
   o.styles = STYLE_KINDS.flatMap((k) => STYLE[k].filter((s) => s.price > 0 && styles.includes(`${k}:${s.id}`)).map((s) => `${k}:${s.id}`));

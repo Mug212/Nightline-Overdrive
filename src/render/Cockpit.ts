@@ -57,6 +57,7 @@ export class Cockpit {
   private tall = false;
   private rest = 0;
   private tick = 0;
+  private lift = 0;
 
   constructor(cars: Vector4[], brakes: Float32Array, anisotropy: number) {
     const mat = bendable(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }), {
@@ -155,6 +156,13 @@ export class Cockpit {
     this.art.needsUpdate = true;
   }
 
+  /** Moves the cabin to where the driver of this car sits. The wheel stays round when the cabin is narrow. */
+  fit(lift: number, wide: number): void {
+    this.group.position.y = this.lift = lift;
+    this.group.scale.x = wide;
+    this.column.scale.x = 1 / wide;
+  }
+
   /** Painted between runs only, because a new texture costs a moment. */
   setInfo(info: DashInfo): void {
     if (JSON.stringify(info) === JSON.stringify(this.info)) return;
@@ -223,7 +231,7 @@ export class Cockpit {
   update(p: Player, alpha: number, dt: number, air: Atmosphere, cam: PerspectiveCamera, shine: number): void {
     const { cabin, dash, drops, flip } = this;
     this.group.updateWorldMatrix(true, false);
-    cabin.uCabR.value.setFromMatrix4(this.group.matrixWorld).transpose();
+    cabin.uCabR.value.setFromMatrix4(this.group.matrixWorld).invert();
     cabin.uCabO.value.setFromMatrixPosition(this.group.matrixWorld);
     const night = world.uNight.value;
     cabin.uDash.value.setRGB(0.55, 0.72, 1).multiplyScalar(lerp(0.2, 0.62, night));
@@ -290,7 +298,7 @@ export class Cockpit {
   /** Points the rear camera out of the back window. */
   aim(x: number, yaw: number): void {
     const { back } = this;
-    back.position.set(x, 1.14, 1.2);
+    back.position.set(x, 1.14 + this.lift, 1.2);
     back.rotation.order = 'YXZ';
     back.rotation.set(-0.012, Math.PI - yaw * 0.6, 0);
     back.updateMatrixWorld();

@@ -62,6 +62,10 @@ export type Look = Record<StyleKind, string> & { plate: string };
 /** Each car leaves the factory in a colour of its own, which comes with the car. */
 export const FACTORY: Record<CarId, Look> = {
   coupe: { paint: 'red', finish: 'metallic', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
+  zip: { paint: 'sky', finish: 'metallic', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
+  mini: { paint: 'white', finish: 'gloss', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
+  midsuv: { paint: 'teal', finish: 'metallic', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
+  ladder: { paint: 'forest', finish: 'metallic', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
   drift: { paint: 'white', finish: 'gloss', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
   track: { paint: 'amber', finish: 'gloss', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },
   hyper: { paint: 'graphite', finish: 'metallic', rims: 'twin5', glow: 'none', flame: 'blue', plate: PLATE_FIRST },

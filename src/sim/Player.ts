@@ -134,7 +134,7 @@ export class Player {
   /** Returns true when the body has had enough. */
   hurt(amount: number): boolean {
     this.sinceTouch = 0;
-    this.damage = Math.min(1, this.damage + amount);
+    this.damage = Math.min(1, this.damage + amount / this.car.stats.tough);
     return this.damage >= 1;
   }
 

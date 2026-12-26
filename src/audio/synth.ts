@@ -85,6 +85,10 @@ const ENGINES: Record<EngineKind, EngineSound> = {
   six: { fire: [0, 1, 0, 1, 0, 1], pipe: 1.16, rasp: 0.8, open: 0.82 },
   // Four cylinders into short race pipes: a flat, hard bark.
   four: { fire: [0, 1, 1, 0], pipe: 0.7, rasp: 2.2, open: 1.8 },
+  // Three pulses to a cycle into one thin pipe: a cheeky, hollow thrum.
+  three: { fire: [0, 1, 0], pipe: 0.92, rasp: 1.3, open: 1.15 },
+  // Slow, heavy pulses behind a turbo that swallows the top.
+  diesel: { fire: [0, 1, 1, 0], pipe: 1.45, rasp: 0.55, open: 0.55 },
   // Twelve small, close pulses melt into a scream.
   twelve: { fire: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], pipe: 0.62, rasp: 1.15, open: 1.25 },
 };

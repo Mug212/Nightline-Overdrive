@@ -4,6 +4,7 @@ import { CARS, type CarId, pipeEnd, type PlayerCar } from '../config/vehicles';
 import { lerp } from '../core/math';
 import { BLACK, GLASS, gaps, mirrors, plate, WHITE } from './carGeometry';
 import { CarBuilder, PART, type BodySpec } from './CarBuilder';
+import { type Passenger, passenger, SHAPES as INDIAN } from './indian';
 
 type Shape = Omit<BodySpec, 'L' | 'W' | 'axleF' | 'axleR' | 'wheelR'>;
 type Finish = (g: CarBuilder, s: BodySpec, car: PlayerCar, text: string) => void;
@@ -289,7 +290,29 @@ const hyper: Finish = (g, s, car, text) => {
   doorMirrors(g, 0.72);
 };
 
-const SHAPES: Record<CarId, { shape: Shape; finish: Finish; caliper: string; rimSize: number }> = {
+/** Everyday cars as someone built them at night: a lip to the road, skirts, a wing on the roof and real pipes. */
+const tuned = (id: Passenger, wing: [y: number, t: number, w: number]): ((g: CarBuilder, s: BodySpec, car: PlayerCar, text: string) => void) => (g, s, car, text) => {
+  passenger(g, id, s.L, s.W, text, false, s);
+  const Z = (t: number): number => across(t, s.L), tall = id === 'ladder';
+  if (!tall) {
+    g.lip(s, 'front', { y: s.y0 - 0.02, h: 0.026, out: 0.03, deep: 0.3, reach: 0.12, color: '#0a0b0d', part: PART.TRIM });
+    g.pair('side', [[Z(s.axleF) + s.wheelR + 0.1, s.y0 - 0.005], [Z(s.axleR) - s.wheelR - 0.1, s.y0 - 0.005], [Z(s.axleR) - s.wheelR - 0.1, s.y0 + 0.07], [Z(s.axleF) + s.wheelR + 0.1, s.y0 + 0.05]], '#0c0d0f', PART.GLOSS, { nu: 10, nv: 1, lift: 0.022 });
+  }
+  g.lip(s, 'rear', { y: s.y0 + 0.05, h: 0.06, out: -0.02, deep: 0.35, reach: 0.05, color: '#0b0c0e', part: PART.TRIM });
+  for (const x of car.pipes) g.tube(x, car.pipeY, s.L / 2 - 0.16, pipeEnd(car, x), 0.05, '#8b9096', PART.ALLOY, '#060606');
+  const [y, t, w] = wing;
+  g.blade({ y, z: Z(t), w: s.W * w, chord: 0.24, h: 0.024, tilt: 0.02, bow: 0.02, color: tall || id === 'midsuv' ? BLACK : WHITE, part: tall || id === 'midsuv' ? PART.GLOSS : PART.PAINT });
+  // The glass the driver looks into hangs where the cabin puts it.
+  mirrors(g, (0.982 * car.cabin - 0.125) / 0.93, -0.333, 0.875 + car.lift, SHOULDER[id]);
+};
+/** Where the body ends under the mirrors, so they stand on something. */
+const SHOULDER: Partial<Record<Passenger, number>> = { mini: 0.95, zip: 0.97, midsuv: 1.07, ladder: 1.17 };
+
+const SHAPES: Record<CarId, { shape: Shape; finish: Finish; caliper: string; rimSize: number; made?: boolean }> = {
+  zip: { shape: INDIAN.zip, finish: tuned('zip', [1.465, 0.905, 0.7]), caliper: '#d4321e', rimSize: 0.76, made: true },
+  mini: { shape: INDIAN.mini, finish: tuned('mini', [1.45, 0.925, 0.74]), caliper: '#c9a227', rimSize: 0.74, made: true },
+  midsuv: { shape: INDIAN.midsuv, finish: tuned('midsuv', [1.575, 0.905, 0.7]), caliper: '#d4321e', rimSize: 0.76, made: true },
+  ladder: { shape: INDIAN.ladder, finish: tuned('ladder', [1.87, 0.945, 0.76]), caliper: '#c9a227', rimSize: 0.7, made: true },
   coupe: { shape: COUPE, finish: coupe, caliper: '#d4321e', rimSize: 0.79 },
   drift: { shape: DRIFT, finish: drift, caliper: '#c9a227', rimSize: 0.76 },
   track: { shape: TRACK, finish: track, caliper: '#d8b01c', rimSize: 0.79 },
@@ -298,10 +321,11 @@ const SHAPES: Record<CarId, { shape: Shape; finish: Finish; caliper: string; rim
 
 /** A player's car without wheels, so it can lean over them. text goes on the number plate. */
 export const heroGeometry = (id: CarId, text: string): BufferGeometry => {
-  const car = CARS[id], { shape, finish, caliper } = SHAPES[id];
+  const car = CARS[id], { shape, finish, caliper, made } = SHAPES[id];
   const L = car.halfL * 2, half = car.wheelBase / 2 / L;
   const s: BodySpec = { ...shape, L, W: car.halfW * 2, axleF: 0.5 - half, axleR: 0.5 + half, wheelR: car.wheelR };
-  const g = new CarBuilder(1).body(s);
+  const g = new CarBuilder(1);
+  if (!made) g.body(s);
   finish(g, s, car, text);
   for (const side of [-1, 1]) for (const t of [s.axleF, s.axleR]) g.caliper(side * (car.track / 2), car.wheelR, across(t, L), car.wheelR, side, caliper);
   return g.build();

@@ -172,7 +172,7 @@ const mini: Finish = (g, s, text) => {
   if (!near(g)) return;
   // A black rubbing strip along the doors, as on cars that live in tight streets.
   g.pair('side', [[Z(0.33), 0.6], [Z(0.72), 0.6], [Z(0.72), 0.64], [Z(0.33), 0.64]], PLASTIC, PART.TRIM, { nu: 8, nv: 1, lift: 0.012 });
-  g.tube(-wx * 0.5, 0.24, s.L / 2 - 0.2, s.L / 2 + 0.03, 0.024, CHROME, PART.ALLOY, '#050505');
+  if (g.detail < 0.9) g.tube(-wx * 0.5, 0.24, s.L / 2 - 0.2, s.L / 2 + 0.03, 0.024, CHROME, PART.ALLOY, '#050505');
   gaps(g, Z, s, 0.94);
   g.box(0.2, 1.52, Z(0.42), 0.012, 0.16, 0.012, BLACK, PART.TRIM, 0.06, 0.5);
 };
@@ -207,7 +207,7 @@ const zip: Finish = (g, s, text) => {
   if (!near(g)) return;
   // The roof ends in a small wing.
   if (g.detail > 0.9) g.blade({ y: 1.445, z: Z(0.9), w: s.W * 0.66, chord: 0.2, h: 0.02, tilt: -0.02, bow: 0.02, color: WHITE, part: PART.PAINT });
-  g.tube(-wx * 0.55, 0.26, s.L / 2 - 0.2, s.L / 2 + 0.03, 0.03, CHROME, PART.ALLOY, '#050505');
+  if (g.detail < 0.9) g.tube(-wx * 0.55, 0.26, s.L / 2 - 0.2, s.L / 2 + 0.03, 0.03, CHROME, PART.ALLOY, '#050505');
   gaps(g, Z, s, 0.965, { doors: [0.335, 0.55, 0.74], handle: 0.5, hood: 0.27 });
 };
 
@@ -401,8 +401,8 @@ const FINISH: Record<Passenger, Finish> = { mini, zip, premium, cross, midsuv, l
 const MIRROR: Record<Passenger, [t: number, y: number]> = { mini: [0.335, 0.985], zip: [0.355, 1.0], premium: [0.375, 0.97], cross: [0.345, 1.09], midsuv: [0.36, 1.1], ladder: [0.345, 1.215], taxi: [0.375, 0.955] };
 
 /** Body and everything on it, without wheels. From the driver's seat the cabin brings its own mirrors. */
-export const passenger = (g: CarBuilder, kind: Passenger, L: number, W: number, text = '', own = true): BodySpec => {
-  const s: BodySpec = { ...SHAPES[kind], L, W };
+export const passenger = (g: CarBuilder, kind: Passenger, L: number, W: number, text = '', own = true, fit: Partial<BodySpec> = {}): BodySpec => {
+  const s: BodySpec = { ...SHAPES[kind], L, W, ...fit };
   g.body(s);
   FINISH[kind](g, s, text);
   if (own && near(g)) mirrors(g, W / 2, (MIRROR[kind][0] - 0.5) * L, MIRROR[kind][1]);

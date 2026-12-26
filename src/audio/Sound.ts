@@ -38,7 +38,7 @@ const EARS: Record<ViewSetting, { engine: number; cut: number; outside: number; 
 };
 const MAX_SHOTS = 16;
 /** Idle, the speed just after pulling away, and the most, in turns per minute. */
-const REVS: Record<EngineKind, [idle: number, low: number, top: number]> = { v8: [950, 1900, 8550], six: [900, 1850, 8000], four: [1250, 2300, 8800], twelve: [1050, 2200, 9100] };
+const REVS: Record<EngineKind, [idle: number, low: number, top: number]> = { v8: [950, 1900, 8550], six: [900, 1850, 8000], four: [1250, 2300, 8800], twelve: [1050, 2200, 9100], three: [1050, 2000, 7600], diesel: [800, 1500, 5600] };
 
 /** A parameter that is sent to the audio thread only when it has really changed. */
 class Dial {

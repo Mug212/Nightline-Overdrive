@@ -23,6 +23,12 @@ const SETS = {
     { w: rain, at: 200, e: [-2.9, 1.0, 4.0, 0, 0.55, 0.2, 45] },
     { w: rain, at: 200, e: [0, 1.0, 5.4, 0, 0.65, 0, 38] },
   ],
+  ours4: ['zip', 'mini', 'midsuv', 'ladder'].flatMap((car) => [
+    { car, w: day, at: 1500, r: 'india', e: [2.0, 1.45, 4.9, 0.1, 0.75, 0.9, 42] },
+    { car, w: day, at: 1500, r: 'india', e: [-2.9, 1.2, -4.9, 0, 0.7, -0.8, 42] },
+    { car, w: day, at: 1500, r: 'india', v: 'cockpit', side: -1 },
+  ]),
+  roofs: ['zip', 'mini', 'midsuv', 'ladder'].flatMap((car) => [{ car, w: rain, at: 200, r: 'india', side: -1 }, { car, w: gold, at: 200, r: 'india', side: -1, v: 'hood' }]),
   heroes: ['coupe', 'drift', 'track', 'hyper'].flatMap((car) => [
     { car, w: day, at: 1500, e: [2.0, 1.25, 4.9, 0.1, 0.55, 0.9, 40] },
     { car, w: day, at: 1500, e: [-2.9, 1.0, -4.9, 0, 0.5, -0.8, 40] },
