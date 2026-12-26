@@ -7,7 +7,7 @@ const f = (n: number): string => n.toFixed(1);
 const is = (n: number): string => `(st > ${f(n - 0.5)} && st < ${f(n + 0.5)})`;
 
 /** Moves the corners of a plant out from its axis. The shape of the ground it stands on is never touched. */
-const PLANT_PARS = 'attribute vec4 aFac; varying vec4 vFac; varying vec3 vFacN;';
+const PLANT_PARS = 'attribute vec4 aFac; centroid varying vec4 vFac; varying vec3 vFacN;';
 const isPlant = `(aFac.w > ${f(LEAF.PLANT - 0.5)})`;
 
 const LEAF_PARS = /* glsl */ `
@@ -34,14 +34,14 @@ const leafCut = /* glsl */ `
 
 /** Shadow version: leaves throw the shadow of leaves, not of cards. */
 export const leafDepth = (): MeshDepthMaterial =>
-  bendDepth('leaf', 'attribute vec4 aFac; varying vec4 vFac;', /* glsl */ `
+  bendDepth('leaf', 'attribute vec4 aFac; centroid varying vec4 vFac;', /* glsl */ `
     vFac = aFac;
     if (${isPlant}) {
       float across = normal.x / normal.z * 10.0;
       transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * across;
       // Back from the light by half the crown, so no tree lies in its own shadow. Its foot stays put.
       transformed -= vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * min(abs(across), aFac.z * 0.5) * 0.8;
-    }`, `varying vec4 vFac; ${LEAF_PARS}`, leafCut);
+    }`, `centroid varying vec4 vFac; ${LEAF_PARS}`, leafCut);
 
 /**
  * One material draws the whole roadside. The face style picks what the fragment becomes: a curtain
@@ -413,7 +413,7 @@ export const leafMaterial = (): MeshStandardMaterial => {
         transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * (normal.x / normal.z * 10.0 + sway);
         transformedNormal = (viewMatrix * vec4(viewMatrix[0][2] * 0.6, 0.6 * uFlip, viewMatrix[2][2] * 0.6, 0.0)).xyz;
       }`,
-    fragmentPars: `varying vec4 vFac; varying vec3 vFacN; uniform sampler2D uShape; ${LEAF_PARS}`,
+    fragmentPars: `centroid varying vec4 vFac; varying vec3 vFacN; uniform sampler2D uShape; ${LEAF_PARS}`,
     surface: /* glsl */ `
       float dist = length(vNlP - cameraPosition);
       ${leafCut}
@@ -429,7 +429,7 @@ export const leafMaterial = (): MeshStandardMaterial => {
         diffuseColor.rgb *= leaf.rgb * mix(1.55, 0.95, smoothstep(0.02, 0.16, leaf.g));
         // Lime and red earth on the foot of the trunk.
         if (fract(kind) > 0.4 && vFac.z < 1.5) diffuseColor.rgb = (vFac.z > 1.12 || vFac.z < 0.4 ? vec3(0.36, 0.075, 0.04) : vec3(0.62, 0.60, 0.55)) * (0.7 + 0.5 * nlNoise(vFac.xy * vec2(900.0, 700.0)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.70, 0.76), uSnow * smoothstep(-0.1, 0.55, up + (k.b - 0.6) * 0.5) * 0.92);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86), uSnow * smoothstep(-0.30, 0.28, up + (k.b - 0.6) * 0.8) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.72, uWet);
       } else {
         float n;

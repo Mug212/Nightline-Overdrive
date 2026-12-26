@@ -72,7 +72,7 @@ export const LANDS: Record<Land, Style> = {
     brick: 0.55, tall: 0,
     ground: { downtown: '#5b554c', midtown: '#41502a', bridge: '#4c5436', industrial: '#6d6357', park: '#4a6429' },
     verge: '#4a5a30', hill: '#2f4426', hillHigh: 1, leaves: ['#4a6b2a', '#567532', '#657a33'], palms: 0,
-    street: ['chinar', 'poplar', 'willow', 'poplar'], wild: ['deodar', 'deodar', 'spruce', 'kail', 'spruce'], low: ['bush', 'grass', 'grass'], wood: 0,
+    street: ['chinar', 'poplar', 'chinar', 'poplar'], wild: ['deodar', 'deodar', 'spruce', 'kail', 'spruce'], low: ['bush', 'grass', 'grass'], wood: 0,
   },
 };
 /** The land of the chunk that is being built. Set by buildChunk before anything is placed. */
@@ -547,7 +547,7 @@ export const palm = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): 
   for (let k = 0; k < 3; k++) g.bar(at(k / 3), at((k + 1) / 3), 0.19 - k * 0.03, k % 2 ? '#7d6a54' : '#6b5a47');
   const top = at(1), c = LAND.leaves[rng.int(LAND.leaves.length)]!, turn = rng.range(0, 6.28), n = 8;
   for (let i = 0; i < n; i++) {
-    g.as(FAC.LEAF, LEAF.NEEDLE + rng.range(0, 0.99));
+    g.as(FAC.LEAF, LEAF.NEEDLE + rng.range(0, 0.45));
     g.frond(top, turn + (i / n) * 6.28 + rng.range(-0.2, 0.2), h * 0.16 + rng.range(2.1, 2.9), i % 3 === 0 ? 0.75 : i % 3 === 1 ? 0.35 : -0.1, c);
   }
 };

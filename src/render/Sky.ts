@@ -112,7 +112,7 @@ const FRAG = /* glsl */ `
         vec3 light = mix(uTop, uLow, 0.45) * (0.75 + 0.35 * m.g) + uSunCol * day * nl * (0.15 + 0.85 * clear) * 0.62 + uNight * clear * vec3(0.018, 0.024, 0.036) * max(nn.y, 0.0);
         vec3 haze = mix(uLow, uTop, 0.12) + uGlow * pow(sd, 6.0) * 0.5;
         // Cloud hangs on the summits when the sky is closed.
-        float veil = clamp((1.0 - smoothstep(0.28, 1.0, m.a)) * 0.36 + uHaze * 0.75 + smoothstep(0.55, 1.0, uCloud) * smoothstep(0.08, 0.24, d.y + (n.y - 0.5) * 0.02) * 0.8, 0.0, 1.0);
+        float veil = clamp(0.17 + (1.0 - smoothstep(0.28, 1.0, m.a)) * 0.24 + uHaze * 0.75 + smoothstep(0.55, 1.0, uCloud) * smoothstep(0.08, 0.24, d.y + (n.y - 0.5) * 0.02) * 0.8, 0.0, 1.0);
         col = mix(col, mix(body * light, haze, veil), there);
       }
     }

@@ -8,7 +8,7 @@ const mix3 = (out: Color, a: Color, b: Color, t: number): Color => out.copy(a).l
 
 const SKY = {
   day: { top: rgb('#3564a0'), low: rgb('#b2cbdd'), sun: rgb('#fff2dd') },
-  gold: { top: rgb('#2b4a82'), low: rgb('#f39a5c'), sun: rgb('#ff9a4a') },
+  gold: { top: rgb('#4a6684'), low: rgb('#f2aa62'), sun: rgb('#ff9a4a') },
   dusk: { top: rgb('#101c3d'), low: rgb('#6a4a5c'), sun: rgb('#c04a3a') },
   night: { top: rgb('#02050c'), low: rgb('#0c1729'), sun: rgb('#8fb0e6') },
   overDay: { top: rgb('#7f8b98'), low: rgb('#b4bec8') },
@@ -118,7 +118,7 @@ export class Atmosphere {
       this.sunDir.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
     }
     // The eye opens up for a low sun, which leaves whole streets in the shade.
-    this.exposure = lerp(0.82, 1.3, this.night) * lerp(1, 1.12, cover * day) * (1 + 0.55 * gold * (1 - cover));
+    this.exposure = lerp(0.96, 1.3, this.night) * lerp(1, 1.12, cover * day) * (1 + 0.55 * gold * (1 - cover));
 
     this.glow.copy(this.sunCol).multiplyScalar((1 - this.night) * L.sun * (0.12 + gold * 0.9));
     world.uFogCol.value.copy(this.low).multiplyScalar(lerp(0.94, 0.85, this.night));

@@ -128,7 +128,7 @@ export const hillTown = (g: GeoBuilder, rng: Rng): void => {
       const l = Math.min(rng.range(11, 20), CHUNK + z), L = l - rng.range(0.6, 3), w = rng.range(10, 14), x = 20.2;
       if (rng.chance(0.24)) {
         // A garden with old planes behind a stone wall.
-        for (let i = 0; i < 3; i++) plant(g, rng, side * rng.range(22, 34), z - rng.range(2, l - 2), rng.range(9, 14), ['chinar', 'chinar', 'willow', 'poplar']);
+        for (let i = 0; i < 3; i++) plant(g, rng, side * rng.range(22, 34), z - rng.range(2, l - 2), rng.range(9, 14), ['chinar', 'chinar', 'poplar', 'chinar', 'willow']);
         g.as(FAC.STONES);
         g.box(side * 20.4, 0.7, z - L / 2, 0.5, 1.4, L, '#b8b2a6');
         z -= l;
@@ -153,7 +153,7 @@ export const hillTown = (g: GeoBuilder, rng: Rng): void => {
       });
       z -= l;
     }
-    for (let q = -5; q > -CHUNK + 3; q -= rng.range(9, 16)) plant(g, rng, side * 16.6, q, rng.range(6.5, 9.5), ['chinar', 'poplar', 'poplar', 'willow', 'poplar', 'chinar']);
+    for (let q = -5; q > -CHUNK + 3; q -= rng.range(9, 16)) plant(g, rng, side * 16.6, q, rng.range(6.5, 9.5), ['poplar', 'chinar', 'poplar', 'poplar']);
     poles(g, side * 15.4, '#4a3b2e');
     ground(g, side, [19.6, 34, 58, 80, 110, 160, 240, 420], hill, (d) => ({ color: d < 50 ? DUST : GRASS, param: d < 50 ? 0.85 : 0.2 }));
     forest(g, rng, side, 46, 62, 150, hill, [12, 18]);

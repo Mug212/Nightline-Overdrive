@@ -20,6 +20,10 @@ const SETS = {
   indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
   india2: [200, 1700, 4700, 6000, 900, 2300].map((at, i) => ({ w: i > 3 ? rain : day, at, c: ['Mumbai', 'Chennai', 'Delhi', 'Mumbai', 'Kolkata', 'Bengaluru'][i], side: -1 })),
   kashmir: [day, gold].flatMap((w) => [300, 1700, 3100, 4600, 6000].map((at) => ({ w, at, c: 'Srinagar', r: 'india', side: -1 }))),
+  hillsky: [
+    { w: ['snow', 20], at: 1700 }, { w: rain, at: 4600 }, { w: night, at: 6000 }, { w: ['fog', 12], at: 3100 },
+    { w: day, at: 3100, v: 'cockpit' }, { w: gold, at: 6000, v: 'hood' }, { w: ['snow', -16], at: 300 }, { w: day, at: 210, steps: 1, e: [0, 3.2, 0, 0, 6.6, -28, 34] },
+  ].map((s) => ({ ...s, c: 'Srinagar', r: 'india', side: -1 })),
   fields: [4600, 6000, 4600, 6000].map((at, i) => ({ w: i > 1 ? gold : day, at, c: 'Lucknow', r: 'india', side: -1 })),
   woods: ['Paris', 'Paris', 'Dubai', 'Bangkok'].map((c, i) => ({ w: i === 1 ? ['snow', 10] : day, at: 6000, c })),
   lands: ['Dubai', 'Bangkok', 'Tokyo', 'Paris', 'Moscow', 'Lagos'].map((c, i) => ({ w: i % 2 ? rain : day, at: i % 3 === 0 ? 1700 : 300, c })),
