@@ -15,6 +15,9 @@ const SETS = {
   indiaside: IND.map((k) => ({ w: ['cloudy', 30], at: 1500, k, r: 'india', e: [-6, 1.0, 0.3, 0, 0.75, 0, 44], far: size(k) })),
   indianight: ['zip', 'midsuv', 'auto', 'truck', 'tipper', 'citybus'].map((k) => ({ w: rain, at: 200, k, r: 'india', e: [2.8, 1.4, 5.8, 0, 0.75, 0, 42], far: size(k) })),
   indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
+  india2: [200, 1700, 4700, 6000, 900, 2300].map((at, i) => ({ w: i > 3 ? rain : day, at, c: ['Mumbai', 'Chennai', 'Delhi', 'Mumbai', 'Kolkata', 'Bengaluru'][i], side: -1 })),
+  lands: ['Dubai', 'Bangkok', 'Tokyo', 'Paris', 'Moscow', 'Lagos'].map((c, i) => ({ w: i % 2 ? rain : day, at: i % 3 === 0 ? 1700 : 300, c })),
+  gantry: ['Mumbai', 'Chennai', 'London', 'Tokyo'].map((c) => ({ w: day, at: 210, c, side: -1, steps: 1, e: [0, 3.2, 0, 0, 6.6, -28, 34] })),
   events: [
     ...['clear', 'rain'].flatMap((w, i) => [110, 20, -60].map((gap) => ({ w: i ? rain : day, at: 5300, p: 'works', gap, r: 'india', side: -1 }))),
   ],
@@ -86,7 +89,7 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
     // Off the clock: the sheet decides when a frame is drawn.
     E.tick = () => {};
     for (const [i, s] of shots.entries()) {
-      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.r ?? 'world'); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
+      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.c ? undefined : s.r ?? 'world'); if (s.c) g.place(s.c); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
       E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
       R.camera.update = update;
       for (let k = 0; k < (s.steps ?? (s.p ? 300 : 700)); k++) E.step();

@@ -1,9 +1,11 @@
 import './ui/styles.css';
 import { CONFIG } from './config/config';
+import { landFor } from './config/places';
 import { GameEngine } from './core/GameEngine';
 import { GameRenderer, NoWebGL2Error } from './render/GameRenderer';
 import { errorLog } from './safety/ErrorLog';
 import { SafeStorage } from './safety/SafeStorage';
+import { cityForZone } from './services/cities';
 import { t } from './ui/i18n';
 
 declare global {
@@ -60,7 +62,9 @@ const main = async (): Promise<void> => {
   await stage(t('bootGpu'), 0.2, () => {
     renderer = new GameRenderer(document.getElementById('view') as HTMLCanvasElement);
   });
-  await stage(t('bootRoad'), 0.45, () => renderer.buildRoad());
+  // The country is known before any answer from the network: the last one, or the one of the time zone.
+  const { country } = store.data.where.place ?? cityForZone(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date().getTimezoneOffset());
+  await stage(t('bootRoad'), 0.45, () => renderer.buildRoad(landFor(country)));
   await stage(t('bootFleet'), 0.7, () => renderer.buildFleet());
   const game = (engine = new GameEngine(renderer, store, document.getElementById('ui')!));
   game.configureQuality();

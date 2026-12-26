@@ -13,6 +13,15 @@ Chandigarh,IN,30.73,76.78,Asia/Kolkata|Kochi,IN,9.93,76.27,Asia/Kolkata|Goa,IN,1
 Visakhapatnam,IN,17.69,83.22,Asia/Kolkata|Coimbatore,IN,11.02,76.96,Asia/Kolkata|Agra,IN,27.18,78.01,Asia/Kolkata|Varanasi,IN,25.32,82.97,Asia/Kolkata
 Srinagar,IN,34.08,74.8,Asia/Kolkata|Dehradun,IN,30.32,78.03,Asia/Kolkata|Nashik,IN,20.0,73.79,Asia/Kolkata|Vadodara,IN,22.31,73.18,Asia/Kolkata
 Ranchi,IN,23.34,85.31,Asia/Kolkata|Raipur,IN,21.25,81.63,Asia/Kolkata|Bhubaneswar,IN,20.3,85.82,Asia/Kolkata|Mysuru,IN,12.3,76.64,Asia/Kolkata
+Rajkot,IN,22.3,70.8,Asia/Kolkata|Jodhpur,IN,26.24,73.02,Asia/Kolkata|Udaipur,IN,24.59,73.71,Asia/Kolkata|Kota,IN,25.21,75.86,Asia/Kolkata
+Amritsar,IN,31.63,74.87,Asia/Kolkata|Ludhiana,IN,30.9,75.86,Asia/Kolkata|Jalandhar,IN,31.33,75.58,Asia/Kolkata|Shimla,IN,31.1,77.17,Asia/Kolkata
+Jammu,IN,32.73,74.86,Asia/Kolkata|Leh,IN,34.15,77.58,Asia/Kolkata|Meerut,IN,28.98,77.71,Asia/Kolkata|Bareilly,IN,28.37,79.43,Asia/Kolkata
+Gwalior,IN,26.22,78.18,Asia/Kolkata|Jabalpur,IN,23.18,79.99,Asia/Kolkata|Prayagraj,IN,25.44,81.85,Asia/Kolkata|Gorakhpur,IN,26.76,83.37,Asia/Kolkata
+Jamshedpur,IN,22.8,86.2,Asia/Kolkata|Dhanbad,IN,23.8,86.43,Asia/Kolkata|Siliguri,IN,26.73,88.4,Asia/Kolkata|Agartala,IN,23.83,91.29,Asia/Kolkata
+Shillong,IN,25.58,91.89,Asia/Kolkata|Imphal,IN,24.82,93.94,Asia/Kolkata|Kolhapur,IN,16.7,74.24,Asia/Kolkata|Solapur,IN,17.66,75.91,Asia/Kolkata
+Vijayawada,IN,16.51,80.65,Asia/Kolkata|Tirupati,IN,13.63,79.42,Asia/Kolkata|Warangal,IN,17.97,79.59,Asia/Kolkata|Mangaluru,IN,12.91,74.86,Asia/Kolkata
+Hubballi,IN,15.36,75.12,Asia/Kolkata|Madurai,IN,9.93,78.12,Asia/Kolkata|Tiruchirappalli,IN,10.79,78.7,Asia/Kolkata|Puducherry,IN,11.94,79.81,Asia/Kolkata
+Thiruvananthapuram,IN,8.52,76.94,Asia/Kolkata|Kozhikode,IN,11.26,75.78,Asia/Kolkata
 Karachi,PK,24.86,67.0,Asia/Karachi|Lahore,PK,31.55,74.34,Asia/Karachi|Islamabad,PK,33.68,73.05,Asia/Karachi|Dhaka,BD,23.81,90.41,Asia/Dhaka
 Chittagong,BD,22.36,91.78,Asia/Dhaka|Colombo,LK,6.93,79.85,Asia/Colombo|Kathmandu,NP,27.72,85.32,Asia/Kathmandu|Thimphu,BT,27.47,89.64,Asia/Thimphu
 Male,MV,4.18,73.51,Indian/Maldives|Kabul,AF,34.56,69.21,Asia/Kabul|Tehran,IR,35.69,51.39,Asia/Tehran|Baghdad,IQ,33.32,44.37,Asia/Baghdad

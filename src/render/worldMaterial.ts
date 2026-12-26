@@ -245,7 +245,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
         vec3 t = textureGrad(uAtlas, uv, uvx, uvy).rgb;
         diffuseColor.rgb = t * 0.8;
         roughnessFactor = 0.6;
-        wGlow += t * (seed * mix(0.12, 1.0, uNight));
+        wGlow += t * (seed * mix(0.30, 1.0, uNight));
       } else if (${is(FAC.SHOP)}) {
         vec2 cell = vec2(5.2, 4.2);
         vec2 g = vec2(uv.x / cell.x, uv.y / cell.y);
@@ -317,6 +317,8 @@ export const worldMaterial = (): MeshStandardMaterial => {
       } else if (${is(FAC.LAMP)}) {
         wGlow += diffuseColor.rgb * mix(0.03, 1.0, uNight) * seed;
       } else if (${is(FAC.CONCRETE)}) {
+        // A seed over 2 means kerb stones painted in black and yellow.
+        if (seed > 1.99) diffuseColor.rgb = mix(vec3(0.05), vec3(0.62, 0.42, 0.04), mix(step(0.5, fract(uv.x)), 0.5, smoothstep(0.25, 0.8, fw.x)));
         float n = nlNoise(vec2(uv.x * 0.7, uv.y * 0.22) + seed) * 0.6 + nlNoise(uv * 6.0) * 0.4;
         diffuseColor.rgb *= 0.68 + 0.55 * n;
         // Rain streaks run down from every joint.

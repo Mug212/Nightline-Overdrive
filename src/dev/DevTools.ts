@@ -6,6 +6,7 @@ import { WEATHER, type WeatherKind } from '../config/weather';
 import { type View, VIEWS } from '../render/CameraRig';
 import { DISTRICT_LENGTH, ORDER } from '../config/road';
 import { errorLog } from '../safety/ErrorLog';
+import { CITIES } from '../services/cities';
 import './dev.css';
 
 /** Values worth offering in the panel, grouped. Range is derived from the shipped value. */
@@ -28,6 +29,13 @@ export const installDevTools = (engine: GameEngine): void => {
     seed: (n: number | null) => void (engine.nextSeed = n),
     difficulty: (n?: number) => void (engine.runOptions.fixedDifficulty = n),
     side: (s: 1 | -1) => void (engine.runOptions.driveSide = s),
+    /** Moves the game to a listed city, without asking for its weather. */
+    place: (name: string) => {
+      const c = CITIES.find((x) => x.name === name);
+      if (!c) return;
+      engine.outside.sync.place = { name: c.name, country: c.country, lat: c.lat, lon: c.lon, badge: 'manual' };
+      engine.outside.sync.onChange?.();
+    },
     region: (r: Region) => void (engine.runOptions.region = r),
     bot: (on: boolean) => void (engine.autopilot = on),
     /** Forces a sky. sunDeg is the height of the sun, azimuth 0 is straight ahead. */

@@ -1,5 +1,6 @@
 import { type BufferGeometry, Group, type Material, Mesh } from 'three';
 import { BARRIER_D, CHUNK_LENGTH, type District, districtOf, ORDER } from '../config/road';
+import type { Land } from '../config/places';
 import { Rng } from '../core/Rng';
 import { FAC, GeoBuilder, LEAF, type Shape, type V3 } from './GeoBuilder';
 import { BRAND_COUNT, brandCell, gantryCell, NEON_COUNT, neonCell } from './Signs';
@@ -30,8 +31,57 @@ export const KERB_X = 13.4;
 const STEEL_KIND = { WALL: 0, CONTAINER: 2, DOOR: 4, PLATES: 6 } as const;
 const STEEL = '#23282f';
 const ROOF = '#2a2c30';
-const WALLS = ['#8a8378', '#77706a', '#9a8f80', '#6d7278', '#7d6a5c', '#8f8b86', '#5f666e'];
-const BRICKS = ['#7c4a38', '#8a5a43', '#6e4334', '#94705a', '#83523c'];
+
+/** What the houses, the ground and the trees look like in one kind of land. */
+interface Style {
+  walls: string[];
+  /** Brick houses, or the second set of wall colours where nobody builds with bare brick. */
+  bricks: string[];
+  brick: number;
+  /** Share of towers downtown. */
+  tall: number;
+  ground: Record<District, string>;
+  verge: string;
+  hill: string;
+  hillHigh: number;
+  leaves: string[];
+  palms: number;
+  pines: number;
+  /** Plants in the park, each side. */
+  wood: number;
+}
+const LANDS: Record<Land, Style> = {
+  temperate: {
+    walls: ['#8a8378', '#77706a', '#9a8f80', '#6d7278', '#7d6a5c', '#8f8b86', '#5f666e'],
+    bricks: ['#7c4a38', '#8a5a43', '#6e4334', '#94705a', '#83523c'],
+    brick: 0.7, tall: 0.45,
+    ground: { downtown: '#4a4a4b', midtown: '#4e4c49', bridge: '#55565a', industrial: '#4b463e', park: '#2f3d22' },
+    verge: '#38452a', hill: '#25361f', hillHigh: 1, leaves: ['#4a6b2a', '#567532', '#3d5f2a', '#657a33'], palms: 0, pines: 0.65, wood: 26,
+  },
+  india: {
+    walls: ['#cdb88c', '#c29a72', '#8fb3aa', '#cf988c', '#d9d0b8', '#a9b78c', '#9fb2c6', '#d7a95e'],
+    bricks: ['#c7806a', '#d4b46c', '#86a9b8', '#d8c7a6', '#b56f52', '#9cb58e'],
+    brick: 0.12, tall: 0.26,
+    ground: { downtown: '#5a524a', midtown: '#6a5a48', bridge: '#55565a', industrial: '#6e5b45', park: '#5d5a2c' },
+    verge: '#6b5a3c', hill: '#4c4a2a', hillHigh: 0.62, leaves: ['#4f7a2c', '#6a8a34', '#3f6a2a', '#7c8c3a'], palms: 0.42, pines: 0, wood: 22,
+  },
+  desert: {
+    walls: ['#d2bd96', '#c7ab80', '#dccdb0', '#bfa27a', '#cbbfa8', '#e0d6c2'],
+    bricks: ['#c9a878', '#b89468', '#d8c298'],
+    brick: 0, tall: 0.6,
+    ground: { downtown: '#7d6c54', midtown: '#8c7655', bridge: '#55565a', industrial: '#8a7350', park: '#a88a5c' },
+    verge: '#9a8058', hill: '#a18355', hillHigh: 0.8, leaves: ['#6c7a3c', '#7a8446', '#5f7038'], palms: 0.85, pines: 0, wood: 9,
+  },
+  tropic: {
+    walls: ['#d8d2c2', '#c9b79a', '#a9c0b4', '#d6b59a', '#b8c4cc', '#d9cfa0'],
+    bricks: ['#c98f70', '#d3c08a', '#8fb0a0', '#c7a48c'],
+    brick: 0.1, tall: 0.45,
+    ground: { downtown: '#4c4c49', midtown: '#535345', bridge: '#55565a', industrial: '#5a4f3c', park: '#2c451f' },
+    verge: '#3a5226', hill: '#21401c', hillHigh: 1.15, leaves: ['#3f7a2a', '#2f6a28', '#5a8a30', '#4a7f38'], palms: 0.55, pines: 0, wood: 28,
+  },
+};
+/** The land of the chunk that is being built. Set by buildChunk before anything is placed. */
+let LAND = LANDS.temperate, INDIA = false;
 
 /** The roadside, recycled as the player moves. Each chunk is one draw call, and one more where trees grow. */
 export class World {
@@ -48,11 +98,13 @@ export class World {
   private first = 0;
   private total = 0;
 
-  constructor(seed: number) {
+  constructor(
+    private seed: number,
+    private land: Land = 'temperate',
+  ) {
     const { material: mat, depth } = this;
     const green = leafMaterial(), greenDepth = leafDepth();
-    const rng = new Rng(seed);
-    for (const d of ORDER) this.shapes.set(d, Array.from({ length: VARIANTS }, (_, i) => buildChunk(rng, d, i)));
+    this.raise();
     const add = (shape: BufferGeometry, m: Material, d: Material, order: number, to: Mesh[]): void => {
       const mesh = new Mesh(shape, m);
       mesh.renderOrder = order;
@@ -68,6 +120,22 @@ export class World {
       this.slots.push(NaN);
       this.near.push(false);
     }
+  }
+
+  private raise(): void {
+    const rng = new Rng(this.seed);
+    for (const d of ORDER) this.shapes.set(d, Array.from({ length: VARIANTS }, (_, i) => buildChunk(rng, d, i, this.land)));
+  }
+
+  /** Builds the roadside of another part of the world. Takes a moment, so only between runs. True when it did. */
+  setLand(land: Land): boolean {
+    if (land === this.land) return false;
+    this.land = land;
+    const old = this.list();
+    this.raise();
+    this.slots.fill(NaN);
+    for (const s of old) for (const g of [s.near, s.far, s.leaves]) g?.dispose();
+    return true;
   }
 
   /** Off when nothing throws a shadow, so no pixel looks one up. */
@@ -170,7 +238,9 @@ export class World {
 }
 
 /** Local z runs from 0 (chunk start) to -CHUNK. */
-const buildChunk = (rng: Rng, kind: District, index: number): Shape => {
+const buildChunk = (rng: Rng, kind: District, index: number, land: Land): Shape => {
+  LAND = LANDS[land];
+  INDIA = land === 'india';
   const g = new GeoBuilder();
   // Nearest first and the wide ground last, so hidden pixels are never shaded.
   edges(g, kind, rng);
@@ -182,11 +252,9 @@ const buildChunk = (rng: Rng, kind: District, index: number): Shape => {
   else park(g, rng);
   if (index === 1) gantry(g, kind === 'bridge' ? 0 : 1 + (ORDER.indexOf(kind) % 2));
   if (index === 2 && (kind === 'midtown' || kind === 'industrial')) overpass(g);
-  if (kind !== 'bridge') for (const side of [-1, 1]) flat(g, side * (BARRIER_D + 11.8), side * 420, -0.05, GROUND[kind], 0.3);
+  if (kind !== 'bridge') for (const side of [-1, 1]) flat(g, side * (BARRIER_D + 11.8), side * 420, -0.05, LAND.ground[kind], 0.3);
   return g.build();
 };
-
-const GROUND: Record<District, string> = { downtown: '#4a4a4b', midtown: '#4e4c49', bridge: '#55565a', industrial: '#4b463e', park: '#2f3d22' };
 
 const flat = (g: GeoBuilder, x0: number, x1: number, y: number, color: string, p: number): void => {
   const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
@@ -211,8 +279,10 @@ const edges = (g: GeoBuilder, kind: District, rng: Rng): void => {
           for (const p of [1, 3, 5, 7]) g.box(x + side * 0.22, 0.38, -z - p, 0.1, 0.78, 0.1, '#5a6068');
         });
       } else {
-        g.as(FAC.CONCRETE, rng.next());
+        const mix = rng.next();
+        g.as(FAC.CONCRETE, INDIA ? 2 + mix : mix);
         g.taper(mid, 7.96, 7.96, 0, 0, 0.32, 0.62, 0.46, tone > 0.03 ? '#77797b' : '#838484', x + side * 0.31);
+        g.as(FAC.CONCRETE, mix);
         g.taper(mid, 7.96, 7.96, 0, 0.32, 0.86, 0.46, 0.2, tone > 0.03 ? '#77797b' : '#838484', x + side * 0.31);
         if (!open) {
           g.detail(() => {
@@ -231,10 +301,10 @@ const edges = (g: GeoBuilder, kind: District, rng: Rng): void => {
     // Service road and ground beyond.
     // Under a steel rail one can see through, so there the ground starts at the asphalt.
     const a = x + side * (kind === 'park' ? 0 : 0.5), b = x + side * 7.2;
-    flat(g, a, b, -0.02, kind === 'park' ? '#38452a' : '#525356', 1);
-    flat(g, b, b + side * 4.6, 0.12, kind === 'park' ? '#33431f' : '#6a6865', 0.4);
+    flat(g, a, b, -0.02, kind === 'park' ? LAND.verge : INDIA ? '#5d5852' : '#525356', 1);
+    flat(g, b, b + side * 4.6, kind === 'park' ? -0.02 : 0.12, kind === 'park' ? LAND.verge : INDIA ? '#7d6f60' : '#6a6865', 0.4);
     if (kind !== 'park') {
-      g.as(FAC.CONCRETE, 0.3);
+      g.as(FAC.CONCRETE, INDIA ? 2.3 : 0.3);
       for (let z = 0; z < CHUNK; z += 20) g.box(b, 0.06, -z - 10, 0.24, 0.16, 20, '#7d7c79');
     }
   }
@@ -298,6 +368,7 @@ const parapet = (g: GeoBuilder, b: Block, color: string, up = 0.9, out = 0.25): 
 };
 
 const rooftop = (g: GeoBuilder, rng: Rng, b: Block): void => {
+  if (INDIA && b.h < 30) return terrace(g, rng, b);
   const top = b.y0 + b.h;
   const cx = b.side * (b.x + b.w * 0.45), cz = b.z - b.l * 0.45;
   g.as(FAC.SHED, STEEL_KIND.PLATES + rng.next());
@@ -324,6 +395,129 @@ const rooftop = (g: GeoBuilder, rng: Rng, b: Block): void => {
   }
 };
 
+/** An Indian roof: a stair head, black water tanks, a dish, washing, and steel for the floor that is still to come. */
+const terrace = (g: GeoBuilder, rng: Rng, b: Block): void => {
+  const top = b.y0 + b.h, X = (d: number): number => b.side * (b.x + d);
+  g.as(FAC.CONCRETE, rng.next());
+  g.box(X(b.w * 0.5), top + 1.3, b.z - b.l * 0.6, 3.4, 2.6, 4.2, b.color);
+  for (let i = 0, n = 1 + rng.int(3); i < n; i++) drum(g, X(rng.range(1.8, 4)), top, b.z - 1.8 - i * 2.1, 0.75, 1.5);
+  g.detail(() => {
+    // Starter bars.
+    if (rng.chance(0.5)) {
+      g.as(FAC.CONCRETE, 0.5);
+      for (let z = 1; z < b.l; z += 4.5) {
+        g.box(X(0.5), top + 0.7, b.z - z, 0.34, 1.5, 0.34, '#8d857a');
+        g.as(FAC.METAL);
+        for (const dx of [-0.1, 0.1]) g.box(X(0.5) + dx, top + 1.9, b.z - z, 0.03, 1.1, 0.03, '#6b3b22');
+        g.as(FAC.CONCRETE, 0.5);
+      }
+    }
+    if (rng.chance(0.6)) cloths(g, rng, X(1.3), top + 1.5, b.z - b.l * 0.3, 4.5);
+    g.as(FAC.METAL);
+    const x = X(2.4), z = b.z - b.l * 0.5;
+    g.box(x, top + 0.6, z, 0.06, 1.2, 0.06, STEEL);
+    g.quad([x - 0.5, top + 0.8, z + 0.1], [x + 0.5, top + 0.8, z + 0.1], [x + 0.42, top + 1.7, z - 0.25], [x - 0.42, top + 1.7, z - 0.25], '#b9bdc0');
+  });
+  front(g, rng, b);
+};
+
+/** A black plastic water tank, ribbed, with a lid. */
+const drum = (g: GeoBuilder, x: number, y: number, z: number, r: number, h: number): void => {
+  const n = 7, at = (i: number, k: number, v: number): V3 => [x + Math.cos((i / n) * 6.28319) * k, y + v, z - Math.sin((i / n) * 6.28319) * k];
+  g.as(FAC.PLAIN);
+  for (let i = 0; i < n; i++) {
+    for (const [k0, v0, k1, v1, c] of [[r, 0, r, h, '#191a1d'], [r, h, r * 0.4, h + 0.3, '#232427']] as const) g.quad(at(i, k0, v0), at(i + 1, k0, v0), at(i + 1, k1, v1), at(i, k1, v1), c);
+  }
+};
+
+const CLOTH = ['#d9352c', '#f0a21a', '#1f8a6d', '#e8e4d8', '#2c6fb5', '#c73a86', '#f2d34a'];
+/** Washing on a line along the road. */
+const cloths = (g: GeoBuilder, rng: Rng, x: number, y: number, z: number, l: number): void => {
+  g.as(FAC.PLAIN);
+  g.box(x, y, z - l / 2, 0.02, 0.02, l, '#202020');
+  for (let at = 0.2; at < l - 0.5; at += rng.range(0.8, 1.2)) {
+    const w = rng.range(0.45, 0.8), h = rng.range(0.5, 1.1);
+    g.box(x, y - h / 2, z - at - w / 2, 0.03, h, w, CLOTH[rng.int(CLOTH.length)]!);
+  }
+};
+
+/** Balconies, cooler boxes and washing on the side toward the road. */
+const front = (g: GeoBuilder, rng: Rng, b: Block): void => {
+  if (b.style !== FAC.FLATS) return;
+  const face = b.side * b.x, bay = 3.6;
+  for (let col = 0; (col + 1) * bay < b.l; col++) {
+    if (!rng.chance(0.42)) continue;
+    const z = b.z - (col + 0.5) * bay, paint = LAND.walls[rng.int(LAND.walls.length)]!;
+    for (let f = 0; f * 3.15 + 2.6 < b.h; f++) {
+      const y = b.y0 + f * 3.15 + 0.25, x = face - b.side * 0.55;
+      // From far away the balconies that the wall itself has painted on are enough.
+      g.detail(() => {
+        g.as(FAC.CONCRETE, 0.4);
+        g.box(x, y + 0.42, z, 1.1, 1.0, bay * 0.86, paint);
+        if (rng.chance(0.2)) cloths(g, rng, face - b.side * 1.16, y + 1.0, z + bay * 0.38, bay * 0.76);
+      });
+    }
+  }
+  g.detail(() => {
+    g.as(FAC.METAL);
+    for (let i = 0; i < b.l / 6; i++) g.box(face - b.side * 0.25, b.y0 + rng.int(Math.max(1, Math.floor(b.h / 3.15))) * 3.15 + 1.1, b.z - rng.range(1, b.l - 1), 0.5, 0.55, 0.8, '#c9c6bb');
+  });
+};
+
+/** A small temple: a white hall, a stepped spire, a gold tip and a flag. */
+const temple = (g: GeoBuilder, x: number, z: number): void => {
+  g.as(FAC.CONCRETE, 0.2);
+  g.box(x, 0.5, z, 9, 1, 11, '#c98a5a');
+  g.box(x, 2.9, z + 2, 6, 3.8, 6, '#e8dcc6');
+  g.box(x, 4.95, z + 2, 6.8, 0.35, 6.8, '#d0743a');
+  for (const dx of [-2.5, 2.5]) g.box(x + dx, 2.6, z + 5.2, 0.4, 3.2, 0.4, '#d99a5a');
+  let y = 1, w = 5.4;
+  for (let i = 0; i < 6; i++) {
+    const h = 2.5 - i * 0.24;
+    g.taper(z - 2.6, w, w * 0.84, 0, y, y + h, w, w * 0.84, i % 2 ? '#e3a45e' : '#efe3cc', x);
+    y += h;
+    w *= 0.8;
+  }
+  g.as(FAC.LAMP, 1.6);
+  g.taper(z - 2.6, 0.9, 0.12, 0, y, y + 1.3, 0.9, 0.12, '#ffc23a', x);
+  g.as(FAC.PLAIN);
+  g.box(x + 0.5, y + 2.4, z - 2.6, 0.05, 3, 0.05, '#7a5a2a');
+  g.quad([x + 0.5, y + 3, z - 2.6], [x + 2, y + 3.3, z - 2.6], [x + 0.5, y + 3.9, z - 2.6], [x + 0.5, y + 3.9, z - 2.6], '#ff7a12');
+  g.quad([x + 2, y + 3.3, z - 2.61], [x + 0.5, y + 3, z - 2.61], [x + 0.5, y + 3.9, z - 2.61], [x + 0.5, y + 3.9, z - 2.61], '#ff7a12');
+  g.as(FAC.LAMP, 3);
+  g.box(x, 3.6, z + 5.05, 1.6, 0.12, 0.1, '#ffd08a');
+};
+
+/** A roadside eating house with a tin roof, plastic chairs and a lit board. */
+const dhaba = (g: GeoBuilder, rng: Rng, side: number, z: number): void => {
+  const x = side * 21;
+  g.as(FAC.CONCRETE, 0.6);
+  g.box(x + side * 3, 1.6, z, 5, 3.2, 10, '#c98d4a');
+  g.as(FAC.SHED, STEEL_KIND.WALL + 0.4);
+  const a = Math.min(x - side * 3.4, x + side * 5.8), b = Math.max(x - side * 3.4, x + side * 5.8), up = (q: number): number => (Math.abs(q) > Math.abs(x) ? 3.7 : 2.9);
+  g.quad([a, up(a), z + 5.6], [b, up(b), z + 5.6], [b, up(b), z - 5.6], [a, up(a), z - 5.6], '#8a8f92');
+  g.as(FAC.PLAIN);
+  for (const dz of [-5, 0, 5]) g.box(x - side * 3, 1.4, z + dz, 0.12, 2.8, 0.12, '#5a4632');
+  facing(g, neonCell(1), x - side * 0.6, 4.3, z + 5.7, 5, 2, 2.2);
+  g.detail(() => {
+    g.as(FAC.LAMP, 6);
+    for (const dz of [-3, 2]) g.box(x - side * 1, 2.6, z + dz, 0.9, 0.08, 0.1, '#eaf6ff');
+    g.as(FAC.PLAIN);
+    for (let i = 0; i < 6; i++) {
+      const cx = x - side * rng.range(0.4, 2.6), cz = z + rng.range(-4, 4), c = CLOTH[rng.int(CLOTH.length)]!;
+      g.box(cx, 0.42, cz, 0.42, 0.06, 0.42, c);
+      g.box(cx, 0.65, cz - 0.2, 0.42, 0.5, 0.05, c);
+    }
+  });
+};
+
+/** The stone that counts the kilometres. */
+const milestone = (g: GeoBuilder, x: number, z: number): void => {
+  g.as(FAC.CONCRETE, 0.2);
+  g.box(x, 0.35, z, 0.5, 0.7, 0.26, '#e4e2da');
+  g.taper(z, 0.26, 0.26, 0, 0.7, 1.0, 0.5, 0.26, '#e0a80e', x);
+};
+
 const sign = (g: GeoBuilder, cell: readonly [number, number, number, number], a: V3, b: V3, c: V3, d: V3, glow: number): void => {
   g.as(FAC.SIGN, glow);
   g.quad(a, b, c, d, '#ffffff', [cell[0], cell[1], cell[2], cell[3]]);
@@ -336,7 +530,7 @@ const facing = (g: GeoBuilder, cell: readonly [number, number, number, number], 
 const shops = (g: GeoBuilder, rng: Rng, side: number, x: number, z: number, l: number, w: number): void => {
   block(g, { side, x, z, w, l, y0: 0, h: 4.2, color: '#55504a', style: FAC.SHOP, seed: rng.next() });
   // Blade signs hang over the pavement, square to the driver.
-  for (let k = 5; k < l - 3; k += rng.range(7, 13)) {
+  for (let k = INDIA ? 3 : 5; k < l - 3; k += INDIA ? rng.range(4.5, 8) : rng.range(7, 13)) {
     const cell = neonCell(rng.int(NEON_COUNT));
     const vertical = rng.chance(0.4);
     const h = vertical ? 1.2 : 1.0;
@@ -350,9 +544,19 @@ const shops = (g: GeoBuilder, rng: Rng, side: number, x: number, z: number, l: n
       g.bar([side * x, y + h * 0.5, z - k - 0.1], [sx - (side * W) / 2, y + h * 0.5, z - k - 0.1], 0.03, STEEL);
     });
   }
+  // Painted boards along the wall, one above another, as in any bazaar.
+  if (INDIA) {
+    const at = side * (x - 0.12);
+    for (let k = 1.2; k < l - 6; k += rng.range(5.6, 9)) {
+      const w0 = rng.range(4, 5.6), y0 = 4.45, h0 = w0 * 0.38, a = z - k, b = a - w0;
+      const cell = rng.chance(0.3) ? brandCell(rng.int(BRAND_COUNT)) : neonCell(rng.int(NEON_COUNT));
+      if (side > 0) sign(g, cell, [at, y0, b], [at, y0, a], [at, y0 + h0, a], [at, y0 + h0, b], 1.1);
+      else sign(g, cell, [at, y0, a], [at, y0, b], [at, y0 + h0, b], [at, y0 + h0, a], 1.1);
+    }
+  }
   // Awnings.
   if (rng.chance(0.6)) {
-    const c = rng.chance(0.5) ? '#6d1f1a' : '#1f4a3c';
+    const c = INDIA ? CLOTH[rng.int(CLOTH.length)]! : rng.chance(0.5) ? '#6d1f1a' : '#1f4a3c';
     const a0 = z - rng.range(1, 4), a1 = a0 - rng.range(4, 7);
     g.as(FAC.PLAIN);
     const xi = side * x, xo = side * (x - 1.5);
@@ -368,13 +572,13 @@ const downtown = (g: GeoBuilder, rng: Rng): void => {
       const l = Math.min(rng.range(20, 34), CHUNK + z);
       const w = rng.range(18, 28);
       const x = 20 + rng.range(0, 1.5);
-      const tall = rng.chance(0.45);
-      const h = tall ? rng.range(42, 96) : rng.range(18, 36);
-      const style = tall ? (rng.chance(0.55) ? FAC.TOWER : FAC.OFFICE) : rng.chance(0.5) ? FAC.OFFICE : FAC.FLATS;
-      const color = style === FAC.TOWER ? '#3c444c' : rng.chance(0.4) ? BRICKS[rng.int(BRICKS.length)]! : WALLS[rng.int(WALLS.length)]!;
+      const tall = rng.chance(LAND.tall);
+      const h = tall ? rng.range(42, 96) : INDIA ? rng.range(11, 27) : rng.range(18, 36);
+      const style = tall ? (rng.chance(0.55) ? FAC.TOWER : FAC.OFFICE) : rng.chance(INDIA ? 0.18 : 0.5) ? FAC.OFFICE : FAC.FLATS;
+      const color = style === FAC.TOWER ? '#3c444c' : rng.chance(0.4) ? LAND.bricks[rng.int(LAND.bricks.length)]! : LAND.walls[rng.int(LAND.walls.length)]!;
       const L = l - rng.range(0.4, 3);
       shops(g, rng, side, x, z, L, w);
-      const seed = rng.next();
+      const seed = INDIA ? rng.range(0, 0.5) : rng.next();
       if (tall) {
         // A podium, then a tower stepped back from the street.
         const pod = rng.range(9, 15);
@@ -429,7 +633,8 @@ const midtown = (g: GeoBuilder, rng: Rng): void => {
       const L = l - rng.range(0.2, 2.4);
       if (rng.chance(0.14)) {
         // An empty lot with trees and a board on a post.
-        for (let i = 0; i < 4; i++) tree(g, rng, side * rng.range(22, 34), z - rng.range(2, l - 2), rng.range(5, 8));
+        if (INDIA && l > 13) temple(g, side * 27.5, z - l / 2);
+        for (let i = 0; i < 4; i++) plant(g, rng, side * rng.range(22, 34), z - rng.range(2, l - 2), rng.range(5, 8));
         g.as(FAC.METAL);
         g.taper(z - 5, 0.8, 0.7, 0, 0, 9, 0.8, 0.7, STEEL, side * 25);
         billboard(g, rng, side, side * 25, 12.2, z - 4.4, 10);
@@ -437,15 +642,15 @@ const midtown = (g: GeoBuilder, rng: Rng): void => {
         continue;
       }
       shops(g, rng, side, x, z, L, w);
-      const brick = rng.chance(0.7);
-      const color = brick ? BRICKS[rng.int(BRICKS.length)]! : WALLS[rng.int(WALLS.length)]!;
+      const brick = rng.chance(LAND.brick);
+      const color = brick ? LAND.bricks[rng.int(LAND.bricks.length)]! : LAND.walls[rng.int(LAND.walls.length)]!;
       const b: Block = { side, x, z, w, l: L, y0: 4.2, h, color, style: FAC.FLATS, seed: brick ? rng.range(0.5, 1) : rng.range(0, 0.5) };
       block(g, b);
       parapet(g, b, brick ? '#8b8378' : '#6c6a66', 0.8);
       rooftop(g, rng, b);
       // Taller blocks behind close off the horizon.
       if (rng.chance(0.5)) {
-        const far: Block = { side, x: x + w + rng.range(8, 22), z: z - 1, w: 18, l: L, y0: 0, h: rng.range(24, 52), color: WALLS[rng.int(WALLS.length)]!, style: FAC.FLATS, seed: rng.range(0, 0.5) };
+        const far: Block = { side, x: x + w + rng.range(8, 22), z: z - 1, w: 18, l: L, y0: 0, h: rng.range(24, 52), color: LAND.walls[rng.int(LAND.walls.length)]!, style: FAC.FLATS, seed: rng.range(0, 0.5) };
         block(g, far);
         rooftop(g, rng, far);
       }
@@ -458,7 +663,7 @@ const midtown = (g: GeoBuilder, rng: Rng): void => {
 /** Pavement life: trees, bus shelters, poles with sagging wire. */
 const street = (g: GeoBuilder, rng: Rng, side: number, trees: number): void => {
   for (let z = -6; z > -CHUNK + 4; z -= 14) {
-    if (rng.chance(trees)) tree(g, rng, side * 16.6, z - rng.range(0, 3), rng.range(4.6, 7));
+    if (rng.chance(trees)) plant(g, rng, side * 16.6, z - rng.range(0, 3), rng.range(4.6, 7));
   }
   if (rng.chance(0.5)) {
     const z = -rng.range(20, 130), x = side * 17.6;
@@ -497,7 +702,25 @@ const poles = (g: GeoBuilder, x: number, color: string): void => {
   }
 };
 
-const LEAVES = ['#4a6b2a', '#567532', '#3d5f2a', '#657a33'];
+/** Palm: a leaning, ringed trunk and a crown of long leaves. */
+const palm = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): void => {
+  const lean = rng.range(0, 6.28), out = h * rng.range(0.05, 0.16);
+  const at = (t: number): V3 => [x + Math.cos(lean) * out * t * t, h * t, z + Math.sin(lean) * out * t * t];
+  g.as(FAC.CONCRETE, rng.next());
+  for (let k = 0; k < 3; k++) g.bar(at(k / 3), at((k + 1) / 3), 0.19 - k * 0.03, k % 2 ? '#7d6a54' : '#6b5a47');
+  const top = at(1), c = LAND.leaves[rng.int(LAND.leaves.length)]!, turn = rng.range(0, 6.28), n = 8;
+  for (let i = 0; i < n; i++) {
+    g.as(FAC.LEAF, LEAF.NEEDLE + rng.range(0, 0.99));
+    g.frond(top, turn + (i / n) * 6.28 + rng.range(-0.2, 0.2), h * 0.16 + rng.range(2.1, 2.9), i % 3 === 0 ? 0.75 : i % 3 === 1 ? 0.35 : -0.1, c);
+  }
+};
+
+/** Whatever grows here. h is the height a leafy tree would have. */
+const plant = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): void => {
+  if (LAND.palms && rng.chance(LAND.palms)) palm(g, rng, x, z, h * rng.range(0.95, 1.35));
+  else tree(g, rng, x, z, h);
+};
+
 /** A trunk that forks, a dark heart, and a shell of leaf clusters around it. */
 const tree = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): void => {
   const bark = '#4a3a2c';
@@ -510,7 +733,7 @@ const tree = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): void =>
       g.bar(top, [x + Math.cos(a) * h * 0.17, h * rng.range(0.62, 0.72), z + Math.sin(a) * h * 0.17], h * 0.011 + 0.01, bark);
     }
   });
-  const c = LEAVES[rng.int(LEAVES.length)]!;
+  const c = LAND.leaves[rng.int(LAND.leaves.length)]!;
   const o: V3 = [x, h * 0.7, z];
   const r = h * rng.range(0.24, 0.3);
   g.as(FAC.LEAF, LEAF.CLUMP);
@@ -683,23 +906,34 @@ const industrial = (g: GeoBuilder, rng: Rng): void => {
 
 const park = (g: GeoBuilder, rng: Rng): void => {
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 26; i++) {
+    if (INDIA) {
+      const at = -rng.range(30, 120);
+      if (rng.chance(0.6)) dhaba(g, rng, side, at);
+      milestone(g, side * 9.4, -CHUNK * 0.75);
+      // Fields in strips, green and ripe.
+      g.as(FAC.GROUND, 0);
+      for (let z = 0; z < CHUNK; z += 40) {
+        const c = ['#4d6b25', '#8d7a34', '#6a7a2c', '#7a5c38'][rng.int(4)]!, lo = Math.min(side * 34, side * 92), hi = Math.max(side * 34, side * 92);
+        g.quad([lo, 0.02, -z - 1], [hi, 0.02, -z - 1], [hi, 0.02, -z - 38], [lo, 0.02, -z - 38], c);
+      }
+    }
+    for (let i = 0; i < LAND.wood; i++) {
       const x = side * (15 + rng.next() ** 1.6 * 60);
       const z = -rng.range(1, CHUNK - 1);
-      if (rng.chance(0.65)) pine(g, rng, x, z, rng.range(9, 17));
-      else tree(g, rng, x, z, rng.range(6, 10));
+      if (LAND.pines && rng.chance(LAND.pines)) pine(g, rng, x, z, rng.range(9, 17));
+      else plant(g, rng, x, z, rng.range(6, 10));
     }
     // Rolling ground, seen as silhouettes.
     g.as(FAC.LEAF, LEAF.CLUMP);
     for (let i = 0; i < 4; i++) {
       const w = rng.range(40, 60);
-      g.blob(side * rng.range(105, 150), -6, -(i + 0.5) * 40, w, rng.range(18, 34), 40, '#25361f', 9, 6);
+      g.blob(side * rng.range(105, 150), -6, -(i + 0.5) * 40, w, rng.range(18, 34) * LAND.hillHigh, 40, LAND.hill, 9, 6);
     }
     // Low scrub at the rail.
     g.detail(() => {
       for (let i = 0; i < 18; i++) {
         const o: V3 = [side * rng.range(9.4, 14), 0.1, -rng.range(0, CHUNK)];
-        const r = rng.range(0.5, 1.1), c = LEAVES[rng.int(4)]!;
+        const r = rng.range(0.5, 1.1), c = LAND.leaves[rng.int(LAND.leaves.length)]!;
         for (let k = 0; k < 5; k++) {
           const a = k * 1.2566 + rng.range(-0.3, 0.3);
           g.as(FAC.LEAF, LEAF.CARD + rng.range(0, 0.99));

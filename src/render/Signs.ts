@@ -1,4 +1,5 @@
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
+import { shopWords, type SignText } from '../config/places';
 import { t } from '../ui/i18n';
 
 /** Fictional brands only. */
@@ -12,11 +13,19 @@ const BRANDS: [name: string, line: string, bg: string, fg: string, accent: strin
   ['TAR PIT COFFEE', 'Darker than this road.', '#1d120c', '#f3dfc3', '#d9772b'],
   ['SLOW LORIS INSURANCE', 'We saw that.', '#0f6b4f', '#f4ffe9', '#c9f26b'],
 ];
-const NEON: [text: string, colour: string][] = [
-  ['HOTEL', '#ff5a4d'], ['NOODLES', '#ffb03a'], ['24H', '#5affc8'], ['BAR', '#ff4f9a'], ['PHARMACY', '#58ff7a'], ['CINEMA', '#ffd75a'],
-  ['KARAOKE', '#ff62c8'], ['TYRES', '#6ab8ff'], ['DINER', '#ff7a3a'], ['ARCADE', '#7af0ff'], ['LAUNDRY', '#e8f2ff'], ['PARKING', '#5a9bff'],
-  ['TAXI', '#ffd23a'], ['GYM', '#ff4a3a'], ['BOOKS', '#ffe2a8'], ['MARKET', '#8dff6a'],
+/** The same number of them for the Indian road. */
+const DESI: typeof BRANDS = [
+  ['CHAI TRAIN', 'Next stop: one more cup.', '#5a2410', '#fff1d6', '#ffb02e'],
+  ['GOLGAPPA WHEELS', 'Round. Crisp. Fast.', '#0f3d8c', '#ffffff', '#ffcf33'],
+  ['MONSOON PAINTS', 'Dries. Eventually.', '#f7c51e', '#1d1409', '#d4145a'],
+  ['DHOOM DHAAM MASALA', 'Your mouth will honk.', '#b1121b', '#fff4dc', '#ffc928'],
+  ['BALLE FAN & COOLER', 'Summer is only a rumour.', '#0b7a75', '#ffffff', '#bdf5ff'],
+  ['TRING TRONG MOBILE', 'Full signal. On the roof.', '#f4f4f0', '#17181c', '#e4322b'],
+  ['LOHA SINGH CEMENT', "Stronger than uncle's advice.", '#3b3f45', '#ffffff', '#ff7a1a'],
+  ['HAATHI INSURANCE', 'We never forget.', '#176b3a', '#f6ffe9', '#ffd84a'],
 ];
+/** One colour for each of the sixteen words of config/places.ts. */
+const NEON = ['#ff5a4d', '#ffb03a', '#5affc8', '#ff4f9a', '#58ff7a', '#ffd75a', '#ff62c8', '#6ab8ff', '#ff7a3a', '#7af0ff', '#e8f2ff', '#5a9bff', '#ffd23a', '#ff4a3a', '#ffe2a8', '#8dff6a'];
 export const BRAND_COUNT = BRANDS.length;
 export const NEON_COUNT = NEON.length;
 export const GANTRIES = 3;
@@ -31,18 +40,12 @@ export const gantryCell = (i: number): Cell => cell((i % 3) / 3, 0, 1 / 3, 0.2);
 export const brandCell = (i: number): Cell => cell((i % 4) / 4, 0.2 + Math.floor(i / 4) * 0.2, 0.25, 0.2);
 export const neonCell = (i: number): Cell => cell((i % 4) / 4, 0.6 + Math.floor(i / 4) * 0.1, 0.25, 0.1);
 
-export interface GantryText {
-  city: string;
-  temp: string;
-  near: { name: string; km: number }[];
-}
-
 /** One texture for every sign in the city, painted in code. */
 export class Signs {
   readonly texture: CanvasTexture;
   private canvas = document.createElement('canvas');
   private g: CanvasRenderingContext2D;
-  private text: GantryText = { city: t('signCentre'), temp: '', near: [] };
+  private text: SignText = { city: t('signCentre'), local: '', temp: '', near: [], away: [], colour: '#0a5a3c', lang: 'en', land: 'temperate' };
 
   constructor(size: number, anisotropy: number) {
     this.canvas.width = this.canvas.height = size;
@@ -56,7 +59,7 @@ export class Signs {
     document.fonts?.load('700 40px Overpass').then(() => this.paint(), () => {});
   }
 
-  setGantry(text: GantryText): void {
+  setText(text: SignText): void {
     if (JSON.stringify(text) === JSON.stringify(this.text)) return;
     this.text = text;
     this.paint();
@@ -78,7 +81,7 @@ export class Signs {
 
   private fit(text: string, x: number, y: number, max: number, px: number, style = '700'): void {
     const { g } = this;
-    const font = (size: number): string => `${style} ${size}px Overpass, Arial, sans-serif`;
+    const font = (size: number): string => `${style} ${size}px Overpass, 'Nirmala UI', 'Noto Sans', Arial, sans-serif`;
     g.font = font(px);
     const wide = g.measureText(text).width;
     // Letters scale evenly, so one measurement says how far to shrink.
@@ -92,8 +95,9 @@ export class Signs {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.textBaseline = 'middle';
     for (let i = 0; i < GANTRIES; i++) this.inCell(gantryCell(i), (w, h) => this.gantry(i, w, h));
-    BRANDS.forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
-    NEON.forEach(([t, c], i) => {
+    (this.text.land === 'india' ? DESI : BRANDS).forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
+    const words = shopWords(this.text.lang);
+    NEON.forEach((c, i) => {
       this.inCell(neonCell(i), (w, h) => {
         g.textAlign = 'center';
         g.fillStyle = '#0a0b10';
@@ -104,36 +108,50 @@ export class Signs {
         g.fillStyle = c;
         g.shadowColor = c;
         g.shadowBlur = h * 0.18;
-        this.fit(t, w / 2, h * 0.54, w * 0.82, h * 0.62);
+        // Scripts with marks above and below the letters need more air.
+        const tall = /[^ -ɏͰ-ϿЀ-ӿ]/.test(words[i]!);
+        this.fit(words[i]!, w / 2, h * (tall ? 0.55 : 0.54), w * 0.82, h * (tall ? 0.5 : 0.62));
       });
     });
     this.texture.needsUpdate = true;
   }
 
-  /** Real road-sign manners: green panel, white border, arrows over lanes, distances on the right. */
+  /** Real road-sign manners: one plain colour, a white border, arrows over the lanes, distances on the right, two scripts. */
   private gantry(i: number, w: number, h: number): void {
     const { g } = this;
-    g.fillStyle = '#0a5a3c';
+    const { city, local, temp, near, away, colour } = this.text;
+    g.fillStyle = colour;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = g.fillStyle = '#f2f7f4';
     g.lineWidth = h * 0.022;
     g.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h * 0.9);
     g.textAlign = 'left';
     if (i === 0) {
-      this.fit(this.text.city, w * 0.08, h * 0.3, w * 0.84, h * 0.27);
-      this.fit(this.text.temp || t('signSafe'), w * 0.08, h * 0.56, w * 0.6, h * 0.17, '400');
-      for (const x of [0.3, 0.7]) this.arrow(w * x, h * 0.81, h * 0.13);
-    } else {
-      const rows = i === 1 ? this.text.near.slice(0, 3) : this.text.near.slice(1, 4);
-      const list = rows.length ? rows : [{ name: t('signRing'), km: 4 }, { name: t('signHarbour'), km: 9 }, { name: t('signAirport'), km: 17 }];
-      list.forEach((r, k) => {
-        const y = h * (0.23 + k * 0.27);
-        g.textAlign = 'left';
-        this.fit(r.name, w * 0.08, y, w * 0.6, h * 0.2);
+      const low = temp || t('signSafe');
+      if (local) {
+        this.fit(local, w * 0.08, h * 0.23, w * 0.84, h * 0.22);
+        this.fit(city, w * 0.08, h * 0.47, w * (temp ? 0.6 : 0.84), h * 0.21);
         g.textAlign = 'right';
-        this.fit(String(Math.round(r.km)), w * 0.92, y, w * 0.24, h * 0.2);
-      });
+        if (temp) this.fit(temp, w * 0.92, h * 0.47, w * 0.24, h * 0.17, '400');
+      } else {
+        this.fit(city, w * 0.08, h * 0.3, w * 0.84, h * 0.27);
+        this.fit(low, w * 0.08, h * 0.56, w * 0.6, h * 0.17, '400');
+      }
+      for (const x of [0.3, 0.7]) this.arrow(w * x, h * 0.8, h * 0.12);
+      return;
     }
+    const rows = i === 2 && away.length ? away : near;
+    const list = rows.length ? rows : [{ name: t('signRing'), local: '', far: 4 }, { name: t('signHarbour'), local: '', far: 9 }, { name: t('signAirport'), local: '', far: 17 }];
+    list.forEach((r, k) => {
+      const y = h * (0.22 + k * 0.285);
+      g.textAlign = 'left';
+      if (r.local) {
+        this.fit(r.local, w * 0.08, y - h * 0.065, w * 0.62, h * 0.125);
+        this.fit(r.name, w * 0.08, y + h * 0.07, w * 0.62, h * 0.125);
+      } else this.fit(r.name, w * 0.08, y, w * 0.62, h * 0.19);
+      g.textAlign = 'right';
+      this.fit(String(r.far), w * 0.92, y, w * 0.22, h * 0.2);
+    });
   }
 
   private arrow(x: number, y: number, r: number): void {
@@ -172,7 +190,7 @@ export class Signs {
     g.fillStyle = fg;
     g.textAlign = 'left';
     const words = name.split(' ');
-    const cut = words.length > 2 ? 2 : 1;
+    const cut = words.length > 2 ? words.length - 1 : 1;
     const top = words.slice(0, cut).join(' ');
     const low = words.slice(cut).join(' ');
     this.fit(top, w * 0.06, h * 0.28, w * 0.54, h * 0.26);

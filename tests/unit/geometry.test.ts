@@ -84,16 +84,16 @@ describe('generated shapes', () => {
     expect(count(heroGeometry('coupe', 'QWERTYU'))).toBeGreaterThan(bare + 40);
   });
 
-  it('has a sound roadside', () => {
+  it.each(['temperate', 'india', 'desert', 'tropic'] as const)('has a sound roadside: %s', (land) => {
     const near: number[] = [], far: number[] = [];
-    for (const s of new World(7).list()) {
+    for (const s of new World(7, land).list()) {
       sound('chunk', s.near);
       const green = s.leaves ? count(s.leaves) : 0;
       if (s.leaves) sound('leaves', s.leaves);
       near.push(count(s.near) + green);
       far.push(s.far.drawRange.count / 3 + green);
     }
-    if (process.env.SIZES) console.info('near', near.map(Math.round).join(' '), '\nfar', far.map(Math.round).join(' '));
+    if (process.env.SIZES) console.info(land, 'near', near.map(Math.round).join(' '), '\nfar', far.map(Math.round).join(' '));
     expect(near.length).toBe(15);
     expect(Math.max(...near)).toBeLessThan(14000);
     expect(Math.max(...far)).toBeLessThan(9000);

@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { headingAt } from '../config/road';
 import { type Look, option } from '../config/style';
+import type { Land, SignText } from '../config/places';
 import type { PlayerCar, Region } from '../config/vehicles';
 import type { WeatherKind } from '../config/weather';
 import { clamp, lerp } from '../core/math';
@@ -27,7 +28,7 @@ import { Particles } from './Particles';
 import { PostFx } from './PostFx';
 import { Precip } from './Precip';
 import { RoadMesh } from './RoadMesh';
-import { type GantryText, Signs } from './Signs';
+import { Signs } from './Signs';
 import { Sky } from './Sky';
 import { LAMP_SPACING, LAMP_X, LAMP_Y, mirrored, world } from './uniforms';
 import { World } from './World';
@@ -76,6 +77,8 @@ export class GameRenderer {
   private lost = false;
   /** New shapes wait to be sent to the graphics card, which happens in the next picture. */
   private fresh = true;
+  /** The roadside was built anew, so all of it goes to the card with the next picture. */
+  private moved = false;
   private resets = 0;
   readonly backlog: Backlog;
   private time = 0;
@@ -111,12 +114,12 @@ export class GameRenderer {
     this.gpu = String(info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
   }
 
-  buildRoad(): void {
+  buildRoad(land: Land): void {
     this.sky = new Sky(this.gl, this.air);
     this.signs = new Signs(2048, Math.min(8, this.gl.capabilities.getMaxAnisotropy()));
     world.uAtlas.value = this.signs.texture;
     this.road = new RoadMesh();
-    this.world = new World(7);
+    this.world = new World(7, land);
     this.events = new Events(this.world.material, this.world.depth);
     const sh = this.sun.shadow;
     Object.assign(sh.camera, { left: -26, right: 26, top: 78, bottom: -20, near: 1, far: 260 });
@@ -148,10 +151,12 @@ export class GameRenderer {
   }
 
   /** Whose streets these are. Builds what is missing, so only between runs. */
-  setRegion(region: Region): void {
-    if (region === this.cars.region) return;
-    this.cars.setRegion(region);
-    this.fresh = true;
+  setRegion(region: Region, land: Land): void {
+    if (region !== this.cars.region) {
+      this.cars.setRegion(region);
+      this.fresh = true;
+    }
+    if (this.world.setLand(land)) this.fresh = this.moved = true;
   }
 
   buildFleet(): void {
@@ -309,8 +314,8 @@ export class GameRenderer {
     this.bakeAt = this.bakeGap = seconds / 3;
   }
 
-  setGantry(text: GantryText): void {
-    this.signs.setGantry(text);
+  setSigns(text: SignText): void {
+    this.signs.setText(text);
   }
 
   setDash(info: DashInfo): void {
@@ -402,6 +407,13 @@ export class GameRenderer {
   /** dt is simulated seconds since the last frame: zero when paused, shorter in slow motion. */
   draw(sim: Sim, alpha: number, dt: number, onMenu: boolean): void {
     if (this.lost) return;
+    if (this.moved) {
+      this.moved = false;
+      const parade = this.world.parade();
+      this.scene.add(parade);
+      this.draw(sim, alpha, 0, onMenu);
+      this.scene.remove(parade);
+    }
     const { gl, scene, camera } = this;
     const p = sim.player;
     const s = lerp(p.prevS, p.s, alpha);

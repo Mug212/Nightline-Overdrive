@@ -361,7 +361,7 @@ export class GameEngine {
     const choice = this.store.data.settings.weather;
     const signs = this.outside.signs(choice);
     const { kind, sunDeg } = this.sky;
-    this.render.setGantry(signs);
+    this.render.setSigns(signs);
     const clock = this.outside.clock(choice);
     this.render.setDash({ city: signs.city, temp: signs.temp, sky: t(kind), icon: skyIcon(kind, sunDeg), clock });
     this.hud.setPlace(signs.city, clock);
@@ -407,7 +407,7 @@ export class GameEngine {
     const side = this.outside.side(this.store.data.settings.side);
     if (this.runOptions.driveSide === undefined) this.side = side;
     this.region = this.runOptions.region ?? this.outside.region();
-    this.render.setRegion(this.region);
+    this.render.setRegion(this.region, this.runOptions.region === undefined ? this.outside.land() : this.region === 'india' ? 'india' : 'temperate');
     // The driver sits next to the centre line.
     this.render.setSeat((this.runOptions.driveSide ?? side) === 1 ? -1 : 1);
   }

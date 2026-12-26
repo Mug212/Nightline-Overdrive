@@ -179,6 +179,26 @@ export class GeoBuilder {
     return this;
   }
 
+  /** A palm leaf: it rises from o, bends over, and its two halves hang down from the rib. Seen from both sides. */
+  frond(o: V3, angle: number, len: number, lift: number, color: string): this {
+    const cs = Math.cos(angle), sn = Math.sin(angle), n = 2;
+    this.c.set(color);
+    const at = (k: number, side: number): V3 => {
+      const f = k / n, r = len * f * (1 - 0.18 * f), w = side * len * 0.17 * Math.sin(Math.PI * (0.12 + 0.86 * f));
+      return [o[0] + cs * r - sn * w, o[1] + len * (lift * f - (lift + 0.42) * f * f) - Math.abs(w) * 0.75, o[2] + sn * r + cs * w];
+    };
+    for (let k = 0; k < n; k++) for (const side of [-1, 1]) {
+      const nrm: V3 = [-sn * side * 0.5 + cs * 0.2, 0.82, cs * side * 0.5 + sn * 0.2];
+      const u = (k / n) * len * 1.1, v = ((k + 1) / n) * len * 1.1;
+      const ring = [[at(k, 0), u, 0], [at(k + 1, 0), v, 0], [at(k + 1, side), v, 0.96], [at(k, side), u, 0.96]] as const;
+      for (const order of [[0, 1, 2, 3], [3, 2, 1, 0]]) {
+        this.face();
+        for (const i of order) this.vertex(ring[i]![0], nrm, ring[i]![2] ? 1 : 0.7, ring[i]![1], ring[i]![2]);
+      }
+    }
+    return this;
+  }
+
   /** One hanging ring of branches. Dark where the ring above covers it. */
   skirt(x: number, z: number, y0: number, y1: number, r: number, color: string, seg = 7): this {
     this.c.set(color);
