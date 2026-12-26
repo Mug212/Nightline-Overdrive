@@ -66,8 +66,8 @@ export class CameraRig {
     this.cam.up.set(0, 1, 0);
     // The title covers the left half, so the car has to fit into what is left of a narrow frame.
     const room = wide ? clamp((this.cam.aspect - 1.3) / 0.5, 0, 1) : 0;
-    this.cam.position.set(d + (wide ? -2.4 : -1.5) + sway * 0.3, wide ? 0.72 : 1.25, wide ? lerp(9.4, 8.0, room) : 8.4);
-    this.cam.lookAt(d + (wide ? lerp(-1.9, -2.45, room) : -0.08) + sway * 0.1, wide ? 1.2 : 0.05, 0);
+    this.cam.position.set(d + (wide ? -2.4 : -1.5) + sway * 0.3, wide ? 0.72 : 1.3, wide ? lerp(9.4, 8.0, room) : 9.2);
+    this.cam.lookAt(d + (wide ? lerp(-1.9, -2.2, room) : 0.12) + sway * 0.1, wide ? 1.2 : 0.05, 0);
     this.fov = 0;
     this.cam.fov = wide ? 40 : 58;
     this.cam.updateProjectionMatrix();

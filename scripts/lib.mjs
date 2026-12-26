@@ -20,6 +20,7 @@ export const others = () => {
 
 /**
  * o.width, o.height, o.dpr   size of the window and pixels per CSS pixel
+ * o.touch                    behaves like a phone
  * o.limit                    seconds until the browser is closed whatever happens
  * o.hosts                    routes instead of the default, which blocks the weather hosts
  * o.before                   runs before the page loads
@@ -33,7 +34,7 @@ export const play = async (o, work) => {
     void browser.close();
   }, (o.limit ?? 90) * 1000);
   try {
-    const page = await browser.newPage({ viewport: { width: o.width ?? 1280, height: o.height ?? 720 }, deviceScaleFactor: o.dpr ?? 1 });
+    const page = await browser.newPage({ viewport: { width: o.width ?? 1280, height: o.height ?? 720 }, deviceScaleFactor: o.dpr ?? 1, isMobile: !!o.touch, hasTouch: !!o.touch });
     const errors = new Set();
     page.on('pageerror', (e) => errors.add(e.message));
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/ERR_FAILED|GPU stall|AudioContext/.test(m.text()) && errors.add(m.text().slice(0, 400)));
@@ -42,7 +43,15 @@ export const play = async (o, work) => {
     await o.before?.(page);
     const t0 = Date.now();
     await page.goto(o.url ?? BASE);
-    if (o.wait !== false) await page.waitForFunction((n) => window[n]?.state().state === 'MENU', N, { timeout: 45000 });
+    if (o.wait !== false) {
+      // A page that broke while loading never reaches the menu, so say why at once.
+      const broken = page.waitForEvent('pageerror', { timeout: 45000 }).then((e) => { throw e; }, () => new Promise(() => {}));
+      const ready = page.waitForFunction((n) => window[n]?.state().state === 'MENU', N, { timeout: 45000 }).catch((e) => {
+        console.error('no menu. Messages so far:', [...errors]);
+        throw e;
+      });
+      await Promise.race([ready, broken]);
+    }
     return await work(page, { errors, boot: Date.now() - t0, browser });
   } finally {
     clearTimeout(stop);

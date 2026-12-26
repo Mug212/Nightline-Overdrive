@@ -8,6 +8,7 @@ import type { Player } from '../sim/Player';
 import { MAX_VEHICLES } from '../sim/Traffic';
 import { LaneState, type Vehicle } from '../sim/types';
 import { bendable, bendDepth, type ShaderPatch } from './bend';
+import { CABIN } from './cabin';
 import { PART } from './CarBuilder';
 import { Contacts } from './Contacts';
 import { distantGeometry, heroGeometry, heroWheel, trafficGeometry } from './carGeometry';
@@ -62,9 +63,12 @@ const patch: ShaderPatch = {
     attribute vec4 aLamp;
     uniform float uNight;
     uniform float uTime;
+    uniform float uKerb;
     varying vec3 vEmit;
     varying vec3 vMat;
     varying float vCalm;`,
+  // Bus doors open to the kerb. Those on the other side shrink to nothing.
+  vertexMove: 'if ((fract(aPart + 0.5) - 0.5) * uKerb < -0.1) transformed = vec3(0.0);',
   vertexColor: `
     vEmit = vec3(0.0);
     // Snow settles on slow traffic. The player's car, the only one placed without a matrix, is too fast to keep any.
@@ -80,7 +84,14 @@ const patch: ShaderPatch = {
     else if (${range(PART.RUBBER)}) vMat = vec3(0.96, 0.0, 0.0);
     else if (${range(PART.PLATE)}) vMat = vec3(0.50, 0.0, 0.7);
     else if (${range(PART.GLOSS)}) vMat = vec3(0.11, 0.25, 0.0);
-    else if (${range(PART.CABIN)}) { vEmit = vColor.rgb * mix(0.04, 0.85, uNight); vColor.rgb *= mix(0.10, 0.5, uNight); vMat = vec3(0.1, 0.3, 0.0); }
+    else if (${range(PART.CABIN)}) {
+      // Rooms behind glass: dark by day, lit at night. Amber and red ones are lamps and signs, which are always on.
+      float sign_ = step(vColor.b * 3.0, vColor.r), lit = max(uNight, sign_);
+      // Bright under the ceiling lights, dim down by the seats.
+      vEmit = vColor.rgb * mix(0.5 * lit, 0.85, uNight) * mix(0.10 + 0.62 * smoothstep(1.35, 2.5, position.y), 1.0, sign_);
+      vColor.rgb = mix(vec3(0.10, 0.115, 0.13), vColor.rgb * 0.5, lit);
+      vMat = mix(vec3(0.045, 0.62, 0.0), vec3(0.1, 0.3, 0.0), lit);
+    }
     else if (${range(PART.BLUE)}) { vColor.rgb = vec3(0.02, 0.05, 0.4); vEmit = vec3(0.02, 0.10, 1.0) * 5.0 * smoothstep(0.55, 0.62, fract(uTime * 1.2)); vMat = vec3(0.15, 0.0, 0.0); }
     else if (${range(PART.RED)}) { vColor.rgb = vec3(0.4, 0.02, 0.02); vEmit = vec3(1.0, 0.02, 0.02) * 4.0 * smoothstep(0.05, 0.12, fract(uTime * 1.2)) * step(fract(uTime * 1.2), 0.5); vMat = vec3(0.15, 0.0, 0.0); }
     else if (${range(PART.LENS)}) vMat = vec3(0.07, 0.35, 0.0);`,
@@ -178,6 +189,9 @@ export class Cars {
   private dots: Fleet[];
   /** Cars at the kerb. Apart from the traffic, because the wet road never needs to mirror them. */
   private kerb: Fleet[];
+  /** The few of them right beside the player, in full detail. */
+  private kerbClose: Fleet[];
+  private parked: Fleet[];
   private contacts = new Contacts(48);
   /** Beyond this the simple body is used. */
   private lod = 60;
@@ -186,6 +200,7 @@ export class Cars {
   /** Low shows only lamps and buildings on the wet road, no car bodies. */
   private bare = false;
   private kerbReach = 130;
+  private kerbNear = 30;
   private hero: Fleet;
   private bonnet: Fleet;
   /** True while the camera sits in the driver's seat. */
@@ -198,6 +213,8 @@ export class Cars {
   private nearZ = new Float32Array(ROAD_CARS);
 
   private thrift = { value: 0 };
+  /** 1 when the kerb is on a vehicle's right, -1 in countries that drive on the left. */
+  readonly kerbSide = { value: 1 };
   private plain: MeshStandardMaterial;
   private coated: MeshStandardMaterial;
   private everyone: Fleet[] = [];
@@ -210,6 +227,7 @@ export class Cars {
       mat.onBeforeCompile = (sh, gl) => {
         inner.call(mat, sh, gl);
         sh.uniforms.uThrift = this.thrift;
+        sh.uniforms.uKerb = this.kerbSide;
       };
       return mat;
     };
@@ -219,10 +237,17 @@ export class Cars {
       ...patch,
       key: 'coat',
       coat: 'vMat.z',
+      vertexPars: `${patch.vertexPars}${CABIN.vertexPars}`,
+      vertexColor: `${CABIN.vertexColor}${patch.vertexColor}${CABIN.vertexGlass}`,
+      fragmentPars: `${patch.fragmentPars}${CABIN.fragmentPars}`,
+      emissive: `${patch.emissive}${CABIN.emissive}`,
       surface: `${patch.surface}
+        highp vec2 flAt = (vNlP.xy + vNlP.zz * 0.7) * 420.0;
+        float flSize = max(fwidth(flAt.x), fwidth(flAt.y));
         if (vMat.x > 0.23 && vMat.x < 0.25) {
-          // Metallic flake: tiny facets that catch light only close up.
-          float fl = nlHash(floor((vNlP.xy + vNlP.zz * 0.7) * 420.0));
+          // Metallic flake: tiny facets that catch light only close up. Smaller than a pixel they are
+          // just noise, and pale paint has none.
+          float fl = mix(nlHash(floor(flAt)), 0.5, max(smoothstep(0.5, 1.8, flSize), 0.9 * smoothstep(0.15, 0.55, min(diffuseColor.g, diffuseColor.b))));
           // Dull enough under the coat to skip its own reflection, where that has to be saved.
           roughnessFactor = mix(0.52 + 0.2 * (fl - 0.5), 0.74, uThrift);
           diffuseColor.rgb *= 0.86 + 0.4 * fl;
@@ -234,8 +259,10 @@ export class Cars {
     this.kerb = simple.slice(0, 4).map((g) => new Fleet(share(g), mat, 30, DRAW.FAR_CARS));
     this.far = simple.map((g) => new Fleet(g, mat, MAX_VEHICLES + 22, DRAW.FAR_CARS));
     this.dots = VEHICLES.map((v) => new Fleet(distantGeometry(v.kind), mat, MAX_VEHICLES, DRAW.FAR_CARS));
-    for (const f of [...this.close, ...this.far, ...this.dots, ...this.kerb]) this.group.add(f.mesh);
-    for (const f of this.close) f.mesh.castShadow = true;
+    this.kerbClose = this.close.slice(0, 4).map((f) => new Fleet(share(f.mesh.geometry), mat, 12, DRAW.NEAR_CARS));
+    this.parked = [...this.kerb, ...this.kerbClose];
+    for (const f of [...this.close, ...this.far, ...this.dots, ...this.parked]) this.group.add(f.mesh);
+    for (const f of [...this.close, ...this.kerbClose]) f.mesh.castShadow = true;
     this.group.add(this.contacts.mesh);
 
     const shell = heroGeometry();
@@ -261,17 +288,20 @@ export class Cars {
     }
     this.group.add(this.car);
     this.farther = [...this.far, ...this.dots];
-    this.everyone = [...this.close, ...this.far, ...this.dots, ...this.kerb, this.hero, this.bonnet, ...this.spokes, ...this.blurs];
+    this.everyone = [...this.close, ...this.far, ...this.dots, ...this.parked, this.hero, this.bonnet, ...this.spokes, ...this.blurs];
   }
 
   /** Lacquer costs a second look at the sky per pixel, so Low goes without. */
   setDetail(tier: 'low' | 'medium' | 'high'): void {
     for (const f of this.everyone) f.mesh.material = tier === 'low' ? this.plain : this.coated;
     this.thrift.value = tier === 'high' ? 0 : 1;
-    this.lod = tier === 'high' ? 45 : tier === 'medium' ? 26 : 18;
+    this.lod = tier === 'high' ? 45 : tier === 'medium' ? 21 : 16;
     this.dot = tier === 'high' ? 170 : tier === 'medium' ? 110 : 55;
     this.bare = tier === 'low';
     this.kerbReach = tier === 'high' ? 130 : tier === 'medium' ? 95 : 0;
+    this.kerbNear = tier === 'high' ? 30 : 12;
+    // Elsewhere the soft shade under them has to do: a real shadow means drawing each one twice.
+    for (const f of this.kerbClose) f.mesh.castShadow = tier === 'high';
   }
 
   update(player: Player, cars: readonly Vehicle[], alpha: number, time: number, dt: number): void {
@@ -337,7 +367,7 @@ export class Cars {
     for (const f of this.far) f.show(on && !this.bare);
     if (this.bare) for (const { mesh } of this.farther) mesh.visible = !on && mesh.count > 0;
     for (const f of this.close) f.mesh.visible = !on && f.mesh.count > 0;
-    for (const f of this.kerb) f.mesh.visible = !on && f.mesh.count > 0;
+    for (const { mesh } of this.parked) mesh.visible = !on && mesh.count > 0;
     this.contacts.mesh.visible = !on && this.contacts.mesh.count > 0;
     // The driver cannot see the reflection of the own car.
     this.car.visible = !(on && (this.inside || this.bare));
@@ -350,14 +380,14 @@ export class Cars {
       for (let side = -1; side <= 1; side += 2) {
         if (!World.parked(bay, side, spot)) continue;
         const type = spot.type < 0.36 ? 0 : spot.type < 0.68 ? 1 : spot.type < 0.9 ? 2 : 3;
-        const a = spot.nudge;
+        const a = spot.nudge, z = ps - (bay + 0.5) * BAY - (a - 0.5);
         m.makeRotationY((side > 0 ? 0 : Math.PI) + (a - 0.5) * 0.05);
-        m.setPosition(side * (KERB_X + a * 0.35), 0, ps - (bay + 0.5) * BAY - (a - 0.5));
-        this.kerb[type]!.push(m, PAINTS[PARKED[Math.floor(spot.paint * PARKED.length)]!]!, 0.25, 0.05 * lit, 0, 0);
+        m.setPosition(side * (KERB_X + a * 0.35), 0, z);
+        (Math.abs(z) < this.kerbNear ? this.kerbClose : this.kerb)[type]!.push(m, PAINTS[PARKED[Math.floor(spot.paint * PARKED.length)]!]!, 0.25, 0.05 * lit, 0, 0);
         this.contacts.push(m, VEHICLES[type]!.halfW, VEHICLES[type]!.halfL);
       }
     }
-    for (const f of this.kerb) f.flush();
+    for (const f of this.parked) f.flush();
     // On the menu the player's car stands beside the road as well.
     const { x } = this.car.position;
     if (Math.abs(x) > BARRIER_D) this.contacts.push(m.makeRotationY(this.car.rotation.y).setPosition(x, 0, 0), PLAYER_CAR.halfW, PLAYER_CAR.halfL);

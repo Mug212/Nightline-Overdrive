@@ -117,7 +117,7 @@ export class Precip {
     // Drops are lit by what is around them: grey sky by day, sodium and headlights by night.
     const f = world.uFlash.value;
     this.uRain.uCol.value.copy(air.low).multiplyScalar(0.5 * (1 - air.night)).add(tmp.setRGB(0.17, 0.165, 0.18).multiplyScalar(night)).addScalar(f * 0.12);
-    this.uSnow.uCol.value.copy(air.low).multiplyScalar(1.5 * (1 - air.night)).add(tmp.setRGB(0.46, 0.40, 0.36).multiplyScalar(night));
+    this.uSnow.uCol.value.copy(air.low).multiplyScalar(1.5 * (1 - air.night)).add(tmp.setRGB(0.42, 0.43, 0.46).multiplyScalar(night));
     const rn = Math.floor(this.rainMax * L.rain * this.share);
     const sn = Math.floor(this.snowMax * L.flakes * this.share);
     this.rain.visible = rn > 0;

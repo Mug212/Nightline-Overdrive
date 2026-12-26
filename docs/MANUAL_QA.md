@@ -12,7 +12,7 @@ Things automated tests cannot confirm. Everything here is **untested** until som
 ## Live weather and cameras
 
 - [ ] The menu names your city, and its weather and daylight match what is outside
-- [ ] "Use my exact location" asks for permission, and refusing it leaves everything working
+- [ ] "Use my exact city" asks for permission, and refusing it leaves everything working
 - [ ] Traffic drives on the correct side for your country
 - [ ] The cockpit does not cause motion sickness after ten minutes. Try it with Reduced motion as well
 - [ ] On a laptop with two graphics chips, Windows Settings > Display > Graphics > browser > High performance gives a sharper picture

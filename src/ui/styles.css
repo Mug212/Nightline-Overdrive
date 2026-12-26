@@ -95,14 +95,14 @@ button:active { transform: translateY(1px); }
 /* Screens */
 .screen { position: absolute; inset: 0; padding: var(--st) var(--sr) var(--sb) var(--sl); }
 .menu { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; background: linear-gradient(90deg, rgba(7, 11, 20, 0.78), rgba(7, 11, 20, 0.36) 30%, transparent 56%); padding-left: max(var(--sl), 5vw); padding-bottom: max(var(--sb), 7vh); }
-.title { white-space: nowrap; font: italic 700 clamp(56px, 11vw, 132px)/0.82 var(--num); margin: 0 0 6px; letter-spacing: -0.005em; }
+.title { white-space: nowrap; font: italic 700 clamp(56px, 9.2vw, 132px)/0.82 var(--num); margin: 0 0 6px; letter-spacing: -0.005em; }
 .title i { color: var(--amber); }
 .menu .row { display: flex; gap: 12px; align-items: center; }
 .menu .best { font: 600 26px/1 var(--num); color: var(--dim); font-variant-numeric: tabular-nums; }
 .menu .best b { color: var(--white); font-weight: 600; }
 .menu .primary { min-width: 230px; }
 .menu .square { width: 68px; min-height: 68px; padding: 0; }
-.menu .hint { margin: 0; color: var(--dim); max-width: 40ch; }
+.menu .hint { margin: 0; color: var(--dim); max-width: 40ch; text-wrap: balance; }
 .chip { position: absolute; right: var(--sr); top: var(--st); min-height: 60px; max-width: calc(100vw - var(--sl) - var(--sr)); padding: 8px 18px 8px 14px; gap: 12px; text-align: left; }
 .chip .icon, .weatherCard .now .icon { width: 32px; height: 32px; margin: 0; color: var(--amber); }
 .chip b { font: 600 34px/1 var(--num); font-variant-numeric: tabular-nums; }
@@ -191,6 +191,13 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
   .news { bottom: auto; top: calc(var(--st) + 74px); min-width: 0; max-width: calc(100vw - var(--sl) - var(--sr) - 70px); }
   .news p { font-size: 20px; }
 }
+@media (pointer: coarse) and (orientation: portrait) {
+  /* Below the car: at the top it would hide the traffic that is still to come. */
+  .news { top: auto; bottom: calc(var(--sb) + 14px); max-width: calc(100vw - var(--sl) - var(--sr) - 112px); }
+  /* The steering buttons need that corner, so only the small tag is left. */
+  body:has(.touch[data-scheme='buttons']) .news { top: calc(var(--st) + 66px); bottom: auto; }
+  body:has(.touch[data-scheme='buttons']) .news p { display: none; }
+}
 @media (orientation: portrait) {
   .menu { background: linear-gradient(0deg, rgba(7, 11, 20, 0.9), rgba(7, 11, 20, 0.45) 45%, transparent 70%); }
   .title { font-size: clamp(48px, 16.5vw, 120px); }
@@ -201,7 +208,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
   .touch-slide { width: 60%; top: 30%; }
   .touch-left .pad { width: 78px; height: 78px; }
   .touch-left { gap: 8px; }
-  .touch-right { flex-direction: column-reverse; }
+  .touch-right { flex-direction: column-reverse; bottom: calc(var(--sb) + 6px); gap: 8px; }
   .touch-right .brake { width: 74px; height: 74px; }
   .touch-right .nitro { width: 90px; height: 90px; }
 }

@@ -32,6 +32,8 @@ export class Screens {
   private countRaf = 0;
   private returnTo: ScreenName = 'menu';
   private weather: WeatherPanel;
+  /** Pictures a second at a quality that is too much for this device, or 0 when all is well. */
+  private slowFps = 0;
 
   constructor(
     private root: HTMLElement,
@@ -191,7 +193,14 @@ export class Screens {
   /** The camera can be changed with a key while driving, and the save may have been refused. */
   private refreshSettings(): void {
     this.els.settings.querySelector<HTMLSelectElement>('[data-s="view"]')!.value = this.store.data.settings.view;
-    this.message(this.store.persistent ? '' : t('storageOff'));
+    this.message(!this.store.persistent ? t('storageOff') : this.slowFps ? t('tooHeavy', { n: this.slowFps }) : '');
+  }
+
+  /** The engine timed a scene at the chosen quality. Zero means the device keeps up. */
+  heavy(fps: number): void {
+    if (fps === this.slowFps) return;
+    this.slowFps = fps;
+    if (this.current === 'settings') this.refreshSettings();
   }
 
   private message(text: string): void {

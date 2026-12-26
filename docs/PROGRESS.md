@@ -17,17 +17,18 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | What | Target | Measured |
 |---|---|---|
 | Fairness | a survivable path always exists | 1,000 seeds x 60 s at full difficulty: 0 crashes, 0 touches, mean 232 km/h, a third each on dry, wet and snowy road |
-| Frame rate, Medium | 60 | 56 to 60, after the picture is scaled to 0.64 to 0.8 of the pixels each way |
-| Start to menu | under 10 s | 3 to 5 s on a quiet PC, up to 20 s when it is out of memory |
+| Frame rate, Medium | 60 | 60 drawn pictures a second on a quiet PC, with the picture scaled to 0.64 to 0.75 each way. 13 to 46, with pauses of about a second, while the PC is short of memory or another program uses the graphics chip |
+| Start to menu | under 10 s | 3 to 7 s on a quiet PC, over 45 s when it is out of memory |
 | Triangles, Low | 120k | up to 113k, enforced by test |
-| Triangles and calls, Medium | 300k, 150 | enforced by test |
-| JS, gzipped | 500 KB | 247 KB |
+| Triangles and calls, Medium | 300k, 150 | enforced by test from the chase camera. Cockpit in the rain: 281k seen in `perf.mjs`, not enforced |
+| JS, gzipped | 500 KB | 256 KB |
 | Restart | under 1 s | 0.5 s rolling start, enforced by test |
 | Memory over 10 minutes | flat | geometries, textures and programs unchanged, enforced by test |
 
 ## Known weak spots
 
-- When the PC is nearly out of memory or another program uses the graphics chip, single pauses of about a second can still happen.
+- When the PC is nearly out of memory or another program uses the graphics chip, single pauses of about a second can still happen, and the start can take over 45 s.
+- High, chosen by hand, runs at 21 to 27 pictures a second on the Intel chip. The settings screen says so. Auto stays on Medium there.
 - Nobody has listened to the sound yet. It is only measured: no clipping, no broken samples, clean loop seams.
 - No real phone, no iPhone, no Firefox and no gamepad has been tried.
 - The weather comes from Open-Meteo's free service. That is fine for testing, but not for a site with ads (see `examples/weather-proxy`).
@@ -63,3 +64,13 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | 2026-12-26 | Start and crash scenes run by the real clock | On a starved PC a two-second crash scene took 40 s |
 | 2026-12-26 | A third, very simple car for the far distance, and no car bodies in the reflection on Low | Low drew 240k triangles against a budget of 120k |
 | 2026-12-26 | `build:web` prints a loud warning while the free weather service is selected | Brief, section 7 |
+| 2026-12-26 | At most two unfinished frames wait on the graphics card (`Backlog.ts`), and frame rates are counted in drawn pictures, not screen refreshes | When frames pile up Chromium drops a page to one picture a second. An earlier "92 to 120 fps" counted refreshes and was wrong |
+| 2026-12-26 | The picture size is remembered per kind of scene and only changes at a cut. A quality picked by hand is never scaled, but the settings say so when it is too much | Resizing during a drive is visible. The player's own choice is respected |
+| 2026-12-26 | Snowy nights have their own sky and whiter lamps | Orange lamps on snow looked like sand |
+| 2026-12-26 | Bus doors sit on the kerb side of the country | They opened into traffic wherever people drive on the left |
+| 2026-12-26 | Nitro shows as four jets that light the road (`Jets.ts`) instead of particles | Reads as power from behind, also in the wet reflection |
+| 2026-12-26 | Parked cars right beside the player use the full model | They pass at two metres |
+| 2026-12-26 | Car windows are see-through: seats, a driver and the far windows are worked out in the shader (`cabin.ts`) | Opaque glass is a flat grey panel under an even sky. No extra draw calls. Low keeps plain glass |
+| 2026-12-26 | No sharp sun glint on anything under closed cloud | There is no sun disc to mirror |
+| 2026-12-26 | On an upright phone the news banner sits below the car | At the top it hid oncoming traffic |
+| 2026-12-26 | A site with strict host rules must allow `api.bigdatacloud.net` and `api-bdc.io` | The address service redirects browsers to the second one |

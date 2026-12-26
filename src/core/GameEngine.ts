@@ -67,7 +67,7 @@ export class GameEngine {
   private side: 1 | -1 = 1;
   private skyAge = 0;
   /** Kinds of picture whose cost is known. */
-  private timed = new Map<string, number>();
+  private timed = new Map<string, { cost: number; scale: number; rough: boolean }>();
   private pace = new Pace();
   private asked = 0;
   /** The menu had to open before the shaders were ready, so it runs in Low for the moment. */
@@ -157,19 +157,25 @@ export class GameEngine {
     this.configureQuality();
   }
 
-  /** Times each kind of picture once, at a cut, where a tenth of a second goes unseen. */
+  /** Times each kind of picture once, at a cut, where a fifth of a second goes unseen. */
   private fitQuality(): void {
     const { state } = this.quality;
     const key = `${state.tier} ${this.render.camera.view} ${this.sky.kind} ${this.sky.sunDeg > 0}`;
-    let cost = this.timed.get(key);
-    if (cost === undefined) {
+    let known = this.timed.get(key);
+    if (known && !known.rough) this.quality.resize(known.scale);
+    else {
       const ms = this.render.clock(this.sim);
-      cost = this.quality.fit(ms);
-      this.timed.set(key, cost);
-      if (cost < ms) errorLog.add('info', `a frame took ${ms.toFixed(1)} ms, picture scaled to ${this.quality.scale.toFixed(2)}`);
+      const before = this.quality.scale;
+      const cost = this.quality.fit(ms);
+      // While the sounds are being calculated, or another program is busy, everything looks slow. Good enough for now, but look again next time.
+      known = { cost, scale: this.quality.scale, rough: this.sound.info.missing > 0 || ms > 50 };
+      this.timed.set(key, known);
+      if (known.scale !== before) errorLog.add('info', `a frame took ${ms.toFixed(1)} ms, picture scaled to ${known.scale.toFixed(2)}`);
       this.last = performance.now();
     }
-    this.pace.cost = cost;
+    this.pace.cost = known.cost;
+    // Whoever picks a quality by hand keeps it, and is told when it is more than this device can do.
+    this.screens.heavy(this.store.data.settings.quality !== 'auto' && known.cost > 30 && !this.sound.info.missing ? Math.round(1000 / known.cost) : 0);
   }
 
   configureQuality(forceLow = false): void {
@@ -431,7 +437,7 @@ export class GameEngine {
     requestAnimationFrame(this.frame);
     const due = this.pace.due(now, now - this.asked);
     this.asked = now;
-    if (!due) return;
+    if (!due || this.render.backlog.full(now)) return;
     const raw = (now - this.last) / 1000;
     this.last = now;
     try {
@@ -482,7 +488,7 @@ export class GameEngine {
       void this.outside.sync.refresh();
     }
     // While nobody is in a hurry, find out what the next run will cost.
-    if (state === 'MENU' && this.warmed && this.stateTime > 1.5) this.fitQuality();
+    if (state === 'MENU' && this.warmed && this.stateTime > 1.5 && !this.sound.info.missing) this.fitQuality();
     if (state === 'DRIVING' && this.quality.sample(raw)) {
       errorLog.add('info', `quality step ${this.quality.level} at ${this.quality.fps.toFixed(0)} fps`);
     }
@@ -509,6 +515,7 @@ export class GameEngine {
     this.dirty = false;
     const state = this.fsm.state;
     this.render.draw(this.sim, this.alpha, dt, state === 'MENU');
+    this.render.backlog.add(now);
     if (state === 'COUNTDOWN' || state === 'DRIVING' || state === 'CRASH') {
       this.render.carAnchor(this.sim, this.alpha, this.anchor);
       this.hud.update(this.sim, this.anchor, now);
@@ -648,7 +655,10 @@ export class GameEngine {
     document.documentElement.classList.toggle('still', s.reducedMotion);
     this.input.touch.refresh();
     this.sound.volumes();
-    if (changed === 'quality') this.configureQuality();
+    if (changed === 'quality') {
+      this.configureQuality();
+      if (this.warmed) this.fitQuality();
+    }
     this.dirty = true;
   }
 }

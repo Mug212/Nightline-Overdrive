@@ -13,6 +13,8 @@ const SKY = {
   night: { top: rgb('#02050c'), low: rgb('#0c1729'), sun: rgb('#8fb0e6') },
   overDay: { top: rgb('#7f8b98'), low: rgb('#b4bec8') },
   overNight: { top: rgb('#070b15'), low: rgb('#131c2e') },
+  /** Low cloud and white ground throw the light back and forth, so a snowy night is never black. */
+  snowNight: { top: rgb('#141d31'), low: rgb('#2c3b57') },
   city: rgb('#33231c'),
 };
 
@@ -96,12 +98,12 @@ export class Atmosphere {
     mix3(this.top, SKY.night.top, SKY.day.top, day).lerp(SKY.gold.top, gold * 0.6).lerp(SKY.dusk.top, dusk * 0.7);
     mix3(this.low, SKY.night.low, SKY.day.low, day).lerp(SKY.gold.low, gold * 0.85).lerp(SKY.dusk.low, dusk * 0.7);
     const cover = smoothstep((L.cloud - 0.35) / 0.55);
-    this.top.lerp(mix3(this.tmp, SKY.overNight.top, SKY.overDay.top, day), cover * 0.94);
-    this.low.lerp(mix3(this.tmp, SKY.overNight.low, SKY.overDay.low, day), cover * (0.9 - gold * 0.25));
+    this.top.lerp(mix3(this.tmp, SKY.overNight.top, SKY.snowNight.top, L.snow).lerp(SKY.overDay.top, day), cover * 0.94);
+    this.low.lerp(mix3(this.tmp, SKY.overNight.low, SKY.snowNight.low, L.snow).lerp(SKY.overDay.low, day), cover * (0.9 - gold * 0.25));
     this.top.multiplyScalar(L.dim);
     this.low.multiplyScalar(lerp(1, L.dim, 0.8));
     // The city lights the bottom of a night sky, more so with cloud to catch it.
-    this.tmp.copy(SKY.city).multiplyScalar(this.night * (0.25 + 0.4 * cover));
+    this.tmp.copy(SKY.city).multiplyScalar(this.night * (0.25 + 0.4 * cover) * (1 - 0.8 * L.snow));
     this.low.add(this.tmp);
 
     mix3(this.sunCol, SKY.night.sun, SKY.day.sun, day).lerp(SKY.gold.sun, gold * 0.9);
@@ -126,6 +128,7 @@ export class Atmosphere {
     world.uSnow.value = L.snow;
     world.uRain.value = L.rain;
     world.uSunHard.value = smoothstep((L.sun - 0.12) / 0.5);
-    world.uLampCol.value.setRGB(1, 0.6, 0.28);
+    // The eye takes the brightest thing for white, and under snow that is the ground.
+    world.uLampCol.value.setRGB(1, lerp(0.6, 0.77, L.snow), lerp(0.28, 0.55, L.snow));
   }
 }

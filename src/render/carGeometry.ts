@@ -1,7 +1,7 @@
 import { lerp } from '../core/math';
 import type { BufferGeometry } from 'three';
 import { PLAYER_CAR, VEHICLES, type VehicleKind } from '../config/vehicles';
-import { CarBuilder, PART, type BodySpec } from './CarBuilder';
+import { CarBuilder, KERB, PART, type BodySpec } from './CarBuilder';
 
 const GLASS = '#0b0e12';
 const BLACK = '#0a0b0d';
@@ -90,7 +90,9 @@ export const distantGeometry = (kind: VehicleKind): BufferGeometry => {
     const belt = van ? 1.2 : tall ? 1.1 : kind === 'hatch' ? 0.98 : 0.94;
     const cabin = van ? [0.14, 1] : kind === 'sedan' || kind === 'police' ? [0.3, 0.9] : [0.28, 0.99];
     slab(tall ? 0.3 : 0.22, belt, 0.003, 0.997, W * 0.97, WHITE, PART.PAINT, 0.97);
+    g.cabin = { belt, top: H - 0.12, seat: ((van ? 0.36 : 0.555) - 0.5) * L - 0.06, closed: van };
     slab(belt, H - 0.06, cabin[0]!, van ? 0.4 : cabin[1]!, W * 0.9, GLASS, PART.GLASS, 0.78);
+    g.cabin = null;
     if (van) slab(belt, H, 0.3, 1, W * 0.93, WHITE, PART.PAINT, 0.94);
     else slab(H - 0.07, H, cabin[0]! + 0.12, cabin[1]! - 0.1, W * 0.7, WHITE, PART.PAINT);
     for (const t of [0.195, 0.8]) slab(0, 0.62, t - 0.07, t + 0.07, W * 0.975, '#0d0e10', PART.RUBBER);
@@ -115,8 +117,13 @@ const wheels = (g: CarBuilder, s: { L: number; W: number; axleF: number; axleR: 
   }
 };
 
-/** Letters for number plates, as strokes in a box from 0 to 1: x0, y0, x1, y1. */
+/** Letters for number plates and signs, as strokes in a box from 0 to 1: x0, y0, x1, y1. */
 const GLYPHS: Record<string, [number, number, number, number][]> = {
+  4: [[0.75, 0, 0.75, 1], [0.75, 1, 0, 0.35], [0, 0.35, 1, 0.35]],
+  7: [[0, 1, 1, 1], [1, 1, 0.35, 0]],
+  N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
+  T: [[0, 1, 1, 1], [0.5, 1, 0.5, 0]],
+  W: [[0, 1, 0.22, 0], [0.22, 0, 0.5, 0.75], [0.5, 0.75, 0.78, 0], [0.78, 0, 1, 1]],
   O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]],
   V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
   E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.85, 0.5], [0, 0, 1, 0]],
@@ -124,16 +131,23 @@ const GLYPHS: Record<string, [number, number, number, number][]> = {
   D: [[0, 0, 0, 1], [0, 1, 0.75, 1], [0.75, 1, 1, 0.75], [1, 0.75, 1, 0.25], [1, 0.25, 0.75, 0], [0.75, 0, 0, 0]],
 };
 
-const letters = (g: CarBuilder, text: string, y: number): void => {
-  const w = 0.037, h = 0.062, step = 0.065, t = 0.0058;
+interface Type { axis: 'front' | 'rear'; w: number; h: number; step: number; t: number; color: string; part: number; lift: number }
+const PLATE_TYPE: Type = { axis: 'rear', w: 0.037, h: 0.062, step: 0.065, t: 0.0058, color: '#101215', part: PART.TRIM, lift: 0.015 };
+const ROUTE_TYPE: Type = { axis: 'front', w: 0.105, h: 0.17, step: 0.158, t: 0.013, color: '#ffb24a', part: PART.CABIN, lift: 0.016 };
+
+const letters = (g: CarBuilder, text: string, y: number, o: Type = PLATE_TYPE): void => {
+  const { w, h, step, t } = o;
+  // Who looks at the nose sees x run the other way.
+  const m = o.axis === 'rear' ? 1 : -1;
   [...text].forEach((ch, i) => {
     const x0 = (i - (text.length - 1) / 2) * step - w / 2;
     for (const [ax, ay, bx, by] of GLYPHS[ch] ?? []) {
-      const a = [x0 + ax * w, y - h / 2 + ay * h] as const, b = [x0 + bx * w, y - h / 2 + by * h] as const;
+      const a = [m * (x0 + ax * w), y - h / 2 + ay * h] as const, b = [m * (x0 + bx * w), y - h / 2 + by * h] as const;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const dx = ((b[0] - a[0]) / len) * t, dy = ((b[1] - a[1]) / len) * t;
+      const p = dx * m, q = dy * m;
       // Each stroke reaches a little past its ends, so corners close.
-      g.decal('rear', [[a[0] - dx + dy, a[1] - dy - dx], [b[0] + dx + dy, b[1] + dy - dx], [b[0] + dx - dy, b[1] + dy + dx], [a[0] - dx - dy, a[1] - dy + dx]], '#101215', PART.TRIM, { lift: 0.015, nu: 1, nv: 1 });
+      g.decal(o.axis, [[a[0] - dx + q, a[1] - dy - p], [b[0] + dx + q, b[1] + dy - p], [b[0] + dx - q, b[1] + dy + p], [a[0] - dx - q, a[1] - dy + p]], o.color, o.part, { lift: o.lift, nu: 1, nv: 1 });
     }
   });
 };
@@ -169,6 +183,7 @@ const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
   g.body(s);
   // Glass: windscreen and rear from above, sides from the flank. A black band frames each pane.
   const wx = W / 2;
+  g.cabin = { belt: belt + 0.03, top: top - 0.03, seat: Z(0.555) - 0.06 };
   const scr = hatch ? [0.275, 0.425] : suv ? [0.28, 0.41] : [0.305, 0.45];
   g.decal('top', [[-wx * 0.6, Z(scr[1]!)], [wx * 0.6, Z(scr[1]!)], [wx * 0.8, Z(scr[0]!)], [-wx * 0.8, Z(scr[0]!)]], GLASS, PART.GLASS, { nu: 10, nv: 6 });
   if (hatch || suv) {
@@ -185,6 +200,7 @@ const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
   g.pair('side', [[Z(a), belt], [Z(d), belt + 0.02], [Z(c), top], [Z(a + 0.105), top]], BLACK, PART.GLOSS, { nu: 14, nv: 4, lift: 0.003 });
   g.pair('side', [[Z(a) + 0.09, belt + 0.03], [Z(b) - 0.03, belt + 0.035], [Z(b) - 0.03, top - 0.03], [Z(a + 0.105) + 0.05, top - 0.03]], GLASS, PART.GLASS, { nu: 6, nv: 3, lift: 0.007 });
   g.pair('side', [[Z(b) + 0.03, belt + 0.035], [Z(d) - 0.16, belt + 0.05], [Z(c) - 0.06, top - 0.03], [Z(b) + 0.03, top - 0.03]], GLASS, PART.GLASS, { nu: 6, nv: 3, lift: 0.007 });
+  g.cabin = null;
 
   const yl = suv ? 0.84 : hatch ? 0.72 : 0.66;
   const yt = suv ? 0.83 : hatch ? 0.7 : 0.66;
@@ -230,14 +246,14 @@ const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
     g.box(-0.31, tall + 0.1, Z(0.57), 0.46, 0.09, 0.22, WHITE, PART.RED, 0, 0.85);
     g.box(0.31, tall + 0.1, Z(0.57), 0.46, 0.09, 0.22, WHITE, PART.BLUE, 0, 0.85);
   }
-  if (suv && near(g)) for (const side of [-1, 1]) g.box(side * wx * 0.62, tall + 0.03, Z(0.62), 0.035, 0.03, 1.7, '#24272b', PART.TRIM);
+  if (suv && near(g)) for (const side of [-1, 1]) g.rail(side * wx * 0.6, Z(0.45), Z(0.85), 0.04, 0.045, '#24272b', PART.TRIM);
   wheels(g, s);
 };
 
 /** Shut lines, handles and the sill: small, but without them a body looks like a toy. */
 const gaps = (g: CarBuilder, Z: (t: number) => number, s: BodySpec, belt: number, kind: VehicleKind | 'hero'): void => {
   const v = (z: number, y0: number, y1: number, lean = 0): void =>
-    void g.pair('side', [[z - 0.006, y0], [z + 0.006, y0], [z + 0.006 + lean, y1], [z - 0.006 + lean, y1]], '#050506', PART.TRIM, { nu: 1, nv: 6, lift: 0.002 });
+    void g.pair('side', [[z - 0.006, y0], [z + 0.006, y0], [z + 0.006 + lean, y1], [z - 0.006 + lean, y1]], '#050506', PART.TRIM, { nu: 1, nv: 8, lift: 0.002, clear: true });
   const lo = s.y0 + 0.13;
   const doors = kind === 'hero' ? [0.375, 0.66] : [0.355, 0.555, 0.735];
   for (const [i, t] of doors.entries()) v(Z(t), lo, belt - 0.02, kind === 'hero' && i === 1 ? 0.08 : 0);
@@ -272,8 +288,10 @@ const van = (g: CarBuilder, L: number, W: number, H: number): void => {
   const Z = (t: number): number => (t - 0.5) * L;
   const wx = W / 2;
   g.body(s);
+  g.cabin = { belt: 1.22, top: 1.84, seat: Z(0.36) - 0.06, closed: true };
   g.decal('top', [[-wx * 0.78, Z(0.27)], [wx * 0.78, Z(0.27)], [wx * 0.88, Z(0.13)], [-wx * 0.88, Z(0.13)]], GLASS, PART.GLASS, { nu: 8, nv: 6 });
   g.pair('side', [[Z(0.175), 1.22], [Z(0.37), 1.22], [Z(0.37), 1.84], [Z(0.265), 1.84]], GLASS, PART.GLASS, { nu: 6, nv: 4, round: 0.06 });
+  g.cabin = null;
   g.pair('front', [[wx * 0.94, 0.82], [wx * 0.55, 0.78], [wx * 0.58, 0.96], [wx * 0.94, 1.04]], '#0d0f12', PART.LENS, { nu: 5, nv: 3, round: 0.2 });
   g.pair('front', [[wx * 0.86, 0.85], [wx * 0.64, 0.83], [wx * 0.64, 0.93], [wx * 0.86, 0.96]], WHITE, PART.HEAD, { nu: 3, nv: 3, round: 0.8, lift: 0.012 });
   g.decal('front', [[wx * 0.52, 0.56], [-wx * 0.52, 0.56], [-wx * 0.52, 0.79], [wx * 0.52, 0.79]], '#0c0d0f', PART.TRIM, { nu: 8, nv: 3, round: 0.1 });
@@ -299,13 +317,27 @@ const van = (g: CarBuilder, L: number, W: number, H: number): void => {
 const bus = (g: CarBuilder, L: number, W: number, H: number): void => {
   const wx = W / 2, z0 = -L / 2, z1 = L / 2;
   g.hull({ z0, z1, y0: 0.32, y1: H - 0.02, w: W, round: 0.2 });
-  g.decal('front', [[wx * 0.84, 1.15], [-wx * 0.84, 1.15], [-wx * 0.82, 2.55], [wx * 0.82, 2.55]], GLASS, PART.GLASS, { nu: 16, nv: 6, round: 0.04 });
-  g.decal('front', [[wx * 0.7, 2.64], [-wx * 0.7, 2.64], [-wx * 0.7, 2.88], [wx * 0.7, 2.88]], '#ffb24a', PART.CABIN, { nu: 2, nv: 1 });
+  // One black glass face from the bumper to the route sign, as on any city bus.
+  g.decal('front', [[wx * 0.9, 1.0], [-wx * 0.9, 1.0], [-wx * 0.88, 2.96], [wx * 0.88, 2.96]], BLACK, PART.GLOSS, { nu: 16, nv: 8, round: 0.06 });
+  g.decal('front', [[wx * 0.85, 1.12], [-wx * 0.85, 1.12], [-wx * 0.83, 2.52], [wx * 0.83, 2.52]], GLASS, PART.GLASS, { nu: 16, nv: 6, round: 0.04, lift: 0.01 });
+  g.decal('front', [[wx * 0.94, 0.36], [-wx * 0.94, 0.36], [-wx * 0.94, 0.6], [wx * 0.94, 0.6]], '#24272b', PART.TRIM, { nu: 12, nv: 2 });
+  g.pair('front', [[wx * 0.93, 0.68], [wx * 0.46, 0.68], [wx * 0.5, 0.94], [wx * 0.93, 0.94]], '#0d0f12', PART.LENS, { nu: 6, nv: 3, round: 0.2 });
+  if (near(g)) {
+    letters(g, '47 DOWNTOWN', 2.74, ROUTE_TYPE);
+    plate(g, 'front', 0.48);
+    // Wipers at rest, the seam between the two panes, and mirrors that hang down in front.
+    for (const s of [-1, 1]) g.decal('front', [[s * wx * 0.4 + 0.36, 1.15], [s * wx * 0.4 - 0.36, 1.2], [s * wx * 0.4 - 0.36, 1.225], [s * wx * 0.4 + 0.36, 1.18]], BLACK, PART.TRIM, { nu: 4, nv: 1, lift: 0.022 });
+    g.decal('front', [[0.012, 1.12], [-0.012, 1.12], [-0.012, 2.52], [0.012, 2.52]], BLACK, PART.TRIM, { nu: 1, nv: 3, lift: 0.014 });
+    for (const s of [-1, 1]) {
+      g.box(s * (wx + 0.06), 2.78, z0 - 0.04, 0.34, 0.05, 0.07, BLACK, PART.TRIM);
+      g.box(s * (wx + 0.2), 2.5, z0 - 0.07, 0.2, 0.52, 0.1, BLACK, PART.GLOSS);
+    }
+  }
   g.pair('side', [[z0 + 0.5, 1.3], [z1 - 0.35, 1.3], [z1 - 0.35, 2.5], [z0 + 0.5, 2.5]], BLACK, PART.GLOSS, { nu: 12, nv: 3 });
   const n = 7;
   for (let i = 0; i < n; i++) {
     const a = z0 + 0.6 + (i * (L - 1.1)) / n;
-    g.pair('side', [[a, 1.36], [a + (L - 1.1) / n - 0.09, 1.36], [a + (L - 1.1) / n - 0.09, 2.44], [a, 2.44]], '#ffe0ae', PART.CABIN, { nu: 2, nv: 2, lift: 0.008 });
+    g.pair('side', [[a, 1.36], [a + (L - 1.1) / n - 0.09, 1.36], [a + (L - 1.1) / n - 0.09, 2.44], [a, 2.44]], '#ffe0ae', PART.CABIN, { nu: 2, nv: 3, lift: 0.008 });
     // Seated passengers against the light.
     if (near(g) && i !== 3) {
       for (const k of i % 3 === 1 ? [0.45] : [0.2, 0.86]) {
@@ -315,10 +347,23 @@ const bus = (g: CarBuilder, L: number, W: number, H: number): void => {
     }
   }
   g.pair('side', [[z0 + 0.25, 0.42], [z1 - 0.2, 0.42], [z1 - 0.2, 0.62], [z0 + 0.25, 0.62]], '#2b2e33', PART.TRIM, { nu: 10, nv: 1 });
+  // The colours of the line, sweeping up over the tail.
+  g.pair('side', [[z0 + 0.25, 0.98], [z1 - 2.1, 0.98], [z1 - 2.6, 1.16], [z0 + 0.25, 1.16]], '#0b5d73', PART.GLOSS, { nu: 14, nv: 1, lift: 0.005 });
+  g.pair('side', [[z1 - 1.9, 0.98], [z1 - 0.9, 0.98], [z1 - 0.25, 2.86], [z1 - 1.1, 2.86]], '#0b5d73', PART.GLOSS, { nu: 3, nv: 8, lift: 0.003 });
+  // Two folding doors toward the kerb. Which side that is depends on the country, so the shader hides one pair.
+  for (const [a, b] of [[z0 + 0.32, z0 + 1.42], [-0.35, 0.95]] as const) {
+    const m = (a + b) / 2;
+    g.pair('side', [[a, 0.4], [b, 0.4], [b, 2.54], [a, 2.54]], BLACK, [PART.GLOSS - KERB, PART.GLOSS + KERB], { nu: 3, nv: 5, lift: 0.018 });
+    for (const [c, d] of [[a + 0.05, m - 0.025], [m + 0.025, b - 0.05]] as const) g.pair('side', [[c, 0.52], [d, 0.52], [d, 2.46], [c, 2.46]], GLASS, [PART.GLASS - KERB, PART.GLASS + KERB], { nu: 2, nv: 5, lift: 0.024 });
+  }
   g.decal('rear', [[-wx * 0.8, 1.7], [wx * 0.8, 1.7], [wx * 0.78, 2.55], [-wx * 0.78, 2.55]], GLASS, PART.GLASS, { nu: 6, nv: 3, round: 0.06 });
   g.decal('rear', [[-wx * 0.7, 0.62], [wx * 0.7, 0.62], [wx * 0.7, 1.42], [-wx * 0.7, 1.42]], '#1a1c1f', PART.TRIM, { nu: 4, nv: 2 });
   lampsTall(g, wx, 0.9);
-  g.pair('front', [[wx * 0.9, 0.66], [wx * 0.55, 0.66], [wx * 0.55, 0.88], [wx * 0.9, 0.88]], WHITE, PART.HEAD, { nu: 4, nv: 3, round: 0.5 });
+  for (const x of near(g) ? [0.78, 0.6] : [0.7]) {
+    const r = near(g) ? 0.085 : 0.14;
+    g.pair('front', [[wx * x + r, 0.725], [wx * x - r, 0.725], [wx * x - r, 0.895], [wx * x + r, 0.895]], WHITE, PART.HEAD, { nu: 5, nv: 5, round: 1, lift: 0.012 });
+  }
+  g.pair('front', [[wx * 0.92, 0.72], [wx * 0.87, 0.72], [wx * 0.87, 0.9], [wx * 0.92, 0.9]], WHITE, [PART.LEFT, PART.RIGHT], { nu: 1, nv: 2, lift: 0.012 });
   plate(g, 'rear', 0.52);
   for (const z of [z0 + 2.4, z1 - 2.8]) for (const side of [-1, 1]) g.wheel(side * (wx - 0.125), 0.48, z, 0.48, 0.3, { side, blur: true, rimSize: 0.64 });
   for (const z of [z0 + 2.4, z1 - 2.8]) g.pair('side', [[z - 0.62, 0.34], [z + 0.62, 0.34], [z + 0.56, 1.06], [z - 0.56, 1.06]], '#050607', PART.TRIM, { nu: 10, nv: 6, lift: 0.006, round: 0.45 });
@@ -388,6 +433,7 @@ export const heroGeometry = (): BufferGeometry => {
   const g = new CarBuilder(1);
   g.body(s);
   // Cabin: one dark visor from screen to tail, broken by a body-colour roof.
+  g.cabin = { belt: 0.88, top: 1.1, seat: Z(0.62) };
   g.decal('top', [[-wx * 0.54, Z(0.5)], [wx * 0.54, Z(0.5)], [wx * 0.76, Z(0.335)], [-wx * 0.76, Z(0.335)]], GLASS, PART.GLASS, { nu: 14, nv: 9 });
   g.decal('top', [[-wx * 0.66, Z(0.895)], [wx * 0.66, Z(0.895)], [wx * 0.5, Z(0.695)], [-wx * 0.5, Z(0.695)]], GLASS, PART.GLASS, { nu: 14, nv: 9 });
   // Louvres over the rear glass.
@@ -398,6 +444,7 @@ export const heroGeometry = (): BufferGeometry => {
   g.pair('side', [[Z(0.395), 0.83], [Z(0.79), 0.945], [Z(0.7), 1.105], [Z(0.52), 1.125]], BLACK, PART.GLOSS, { nu: 16, nv: 5, lift: 0.003 });
   g.pair('side', [[Z(0.43), 0.858], [Z(0.655), 0.92], [Z(0.655), 1.092], [Z(0.525), 1.1]], GLASS, PART.GLASS, { nu: 8, nv: 4, lift: 0.008 });
   g.pair('side', [[Z(0.67), 0.93], [Z(0.755), 0.955], [Z(0.7), 1.075], [Z(0.67), 1.085]], GLASS, PART.GLASS, { nu: 4, nv: 3, lift: 0.008 });
+  g.cabin = null;
   // Nose: slim lamps, wide dark intake, splitter.
   g.pair('front', [[wx * 0.95, 0.6], [wx * 0.5, 0.52], [wx * 0.48, 0.56], [wx * 0.93, 0.68]], '#0b0d10', PART.LENS, { nu: 10, nv: 3, lift: 0.004 });
   g.pair('front', [[wx * 0.92, 0.645], [wx * 0.52, 0.542], [wx * 0.52, 0.555], [wx * 0.92, 0.665]], WHITE, PART.HEAD, { nu: 10, nv: 1, lift: 0.012 });
@@ -430,7 +477,7 @@ export const heroGeometry = (): BufferGeometry => {
   g.decal('rear', [[-wx * 0.74, 0.25], [wx * 0.74, 0.25], [wx * 0.68, 0.42], [-wx * 0.68, 0.42]], '#0b0c0e', PART.TRIM, { nu: 12, nv: 3, round: 0.04 });
   g.lip(s, 'rear', { y: 0.21, h: 0.07, out: -0.02, deep: 0.4, reach: 0.05, color: '#0b0c0e', part: PART.TRIM });
   for (let i = -3; i <= 3; i++) g.box(i * 0.14, 0.292, L / 2 - 0.005, 0.014, 0.1, 0.11, '#1b1d21', PART.GLOSS);
-  for (const x of [-0.6, -0.46, 0.46, 0.6]) g.tube(x, 0.325, L / 2 - 0.16, L / 2 + 0.055, 0.052, '#8b9096', PART.ALLOY, '#060606');
+  for (const x of PLAYER_CAR.pipes) g.tube(x, PLAYER_CAR.pipeY, L / 2 - 0.16, L / 2 + 0.055, 0.052, '#8b9096', PART.ALLOY, '#060606');
   // The ducktail is part of the body; a dark edge finishes it.
   g.decal('top', [[-wx * 0.8, Z(0.992)], [wx * 0.8, Z(0.992)], [wx * 0.8, Z(0.979)], [-wx * 0.8, Z(0.979)]], '#0c0d0f', PART.GLOSS, { nu: 20, nv: 1, lift: 0.006 });
   // Three gills behind the front wheel.

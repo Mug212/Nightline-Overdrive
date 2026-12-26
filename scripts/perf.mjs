@@ -17,25 +17,30 @@ const { W = 1280, H = 720, DPR = 1, FREE } = process.env;
 console.log(others());
 await play({ width: Number(W), height: Number(H), dpr: Number(DPR), limit: 85, args: FREE ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [] }, async (page, { boot, errors }) => {
   console.log('boot', boot, 'ms', await page.evaluate((n) => `${window[n].engine.render.gpu} starts in ${window[n].engine.quality.state.tier}`, N));
+  // Nobody presses Play in the first instant. WAIT=0 does.
+  await page.waitForTimeout(Number(process.env.WAIT ?? 3) * 1000);
   for (const [name, w, at, view] of RUNS) {
     const r = await page.evaluate(async ([n, w, at, view, tier, ms]) => {
       const g = window[n], E = g.engine;
       if (tier !== 'auto') E.quality.configure(tier, tier, devicePixelRatio);
       g.weather(...w); g.view(view); g.start(at); g.seed(11); g.difficulty(0.7); g.play(); g.bot(true); g.step(300);
       await new Promise((r) => setTimeout(r, 900));
-      const t = []; let last = performance.now();
+      // Counts the pictures the game draws, not the refreshes of the screen: on a fast screen it draws on every second one.
+      const t = [], R = E.render, own = R.draw; let last = 0, refreshes = 0;
+      R.draw = function (...a) { const now = performance.now(); if (last) t.push(now - last); last = now; return own.apply(this, a); };
       await new Promise((done) => {
-        const end = last + ms;
-        const f = (now) => { t.push(now - last); last = now; now < end ? requestAnimationFrame(f) : done(); };
-        requestAnimationFrame((now) => { last = now; requestAnimationFrame(f); });
+        const end = performance.now() + ms;
+        const f = () => { refreshes++; performance.now() < end ? requestAnimationFrame(f) : done(); };
+        requestAnimationFrame(f);
       });
+      delete R.draw;
       t.sort((a, b) => a - b);
       const c = g.counters();
       const canvas = E.render.gl.domElement;
       E.toMenu();
-      return { fps: (1000 * t.length) / t.reduce((a, b) => a + b, 0), mid: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)], max: t[t.length - 1], calls: c.calls, tris: Math.round(c.triangles / 1000), tier: `${c.tier}-${c.level}`, size: `${canvas.width}x${canvas.height}` };
+      return { fps: (1000 * t.length) / t.reduce((a, b) => a + b, 0), mid: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)], max: t[t.length - 1], calls: c.calls, tris: Math.round(c.triangles / 1000), tier: `${c.tier}-${c.level}`, size: `${canvas.width}x${canvas.height}`, refresh: refreshes / (ms / 1000), every: E.pace.every, cost: E.pace.cost };
     }, [N, w, at, view, tier, Number(secs) * 1000]);
-    console.log(`${name.padEnd(20)} fps ${r.fps.toFixed(1)}  mid ${r.mid.toFixed(1)}  p95 ${r.p95.toFixed(1)}  max ${r.max.toFixed(0)} ms  ${r.calls} calls  ${r.tris}k tris  ${r.tier} ${r.size}`);
+    console.log(`${name.padEnd(20)} fps ${r.fps.toFixed(1)}  mid ${r.mid.toFixed(1)}  p95 ${r.p95.toFixed(1)}  max ${r.max.toFixed(0)} ms  ${r.calls} calls  ${r.tris}k tris  ${r.tier} ${r.size}  every ${r.every}. of ${r.refresh.toFixed(0)} Hz, cost ${r.cost.toFixed(1)}`);
   }
   if (errors.size) console.log('errors', [...errors]);
 });

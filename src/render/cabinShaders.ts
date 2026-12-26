@@ -159,13 +159,13 @@ export const PANEL_FRAG = /* glsl */ `
     col += vec3(0.92, 0.96, 1.0) * s * 1.5;
     // Gear, in its own frame.
     col += AMBER * digit(p, vec2(0.36, 0.30), vec2(0.18, 0.31), uGear) * 1.7;
-    // Nitro on the left, the body's health on the right.
-    float nb = box(p, vec2(0.47, 0.125), vec2(0.36, 0.036), 0.012, px);
+    // Nitro on the left, the body's health on the right, both clear of the wheel's rim and of the thumb buttons.
+    float nb = box(p, vec2(0.69, 0.125), vec2(0.36, 0.036), 0.012, px);
     vec3 nc = mix(LIME, vec3(0.20, 0.65, 1.0), uFire);
-    col += nc * nb * (0.05 + 1.35 * step(p.x, 0.11 + 0.72 * uNitro));
-    float bb = box(p, vec2(2.679 - 0.47, 0.125), vec2(0.36, 0.036), 0.012, px);
+    col += nc * nb * (0.05 + 1.35 * step(p.x, 0.33 + 0.72 * uNitro));
+    float bb = box(p, vec2(2.679 - 0.69, 0.125), vec2(0.36, 0.036), 0.012, px);
     vec3 bc = uBody > 0.55 ? WHITE : uBody > 0.28 ? AMBER : RED;
-    col += bc * bb * (0.05 + 1.1 * step(p.x, 2.679 - 0.83 + 0.72 * uBody));
+    col += bc * bb * (0.05 + 1.1 * step(p.x, 2.679 - 1.05 + 0.72 * uBody));
     // Slipstream: a pair of chevrons beside the speed.
     if (uDraft > 0.02) {
       vec2 c = vec2(abs(p.x - 2.19), p.y - 0.455);

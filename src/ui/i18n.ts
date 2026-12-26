@@ -60,6 +60,7 @@ const en = {
   low: 'Low',
   medium: 'Medium',
   high: 'High',
+  tooHeavy: 'This device draws about {n} pictures a second at this quality. Auto runs smoother.',
   copyLog: 'Copy error log',
   copied: 'Copied',
   copyFailed: 'Could not copy',

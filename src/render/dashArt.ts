@@ -40,9 +40,9 @@ export const paintDash = (canvas: HTMLCanvasElement, info: DashInfo): void => {
   g.textAlign = 'left';
   g.font = `700 32px ${TEXT}`;
   g.fillText(t('kmh'), X(1.66), Y(0.275));
-  g.fillText(t('nitro'), X(0.11), Y(0.195));
+  g.fillText(t('nitro'), X(0.33), Y(0.195));
   g.textAlign = 'right';
-  g.fillText(t('body'), A.w - X(0.11), Y(0.195));
+  g.fillText(t('body'), A.w - X(0.33), Y(0.195));
   g.strokeStyle = '#59636f';
   g.lineWidth = 3;
   g.beginPath();

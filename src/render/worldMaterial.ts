@@ -335,7 +335,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
     emissive: /* glsl */ `
       totalEmissiveRadiance += wGlow;
       if (uRefl > 0.0 && wDamp > 0.02 && dist < 110.0) {
-        float up = max((cameraPosition.y - vNlP.y) / dist, 0.0);
+        float up = clamp((cameraPosition.y - vNlP.y) / dist, 0.0, 1.0);
         float amount = uRefl * wDamp * (0.02 + 0.98 * pow(1.0 - up, 5.0)) * mix(0.42, 0.92, wPud) * smoothstep(110.0, 70.0, dist);
         totalEmissiveRadiance += nlMirror(vec2(vNlP.x, along), dist, uWet * mix(0.5, 1.0, wPud), wPud) * amount;
         diffuseColor.rgb *= 1.0 - amount * 0.7;
@@ -371,7 +371,8 @@ export const leafMaterial = (): MeshStandardMaterial => {
         n = nlNoise(vec2(vNlP.x * 5.0 + vNlP.y * 3.1, vNlP.y * 4.2 - (uS - vNlP.z) * 5.12));
       }
       diffuseColor.rgb *= 0.5 + 0.9 * n;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.55, 0.62), uSnow * smoothstep(0.05, 0.6, vFacN.y) * (0.45 + 0.5 * n));`,
+      // Snow lies on the branches. The gaps between them stay dark.
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.61, 0.68), uSnow * smoothstep(0.05, 0.6, vFacN.y) * (0.12 + 0.86 * mix(smoothstep(0.42, 0.78, n), 0.55, smoothstep(45.0, 150.0, dist))));`,
     emissive: /* glsl */ `
       if (seed < 0.5) {
         // Ragged silhouettes: thin the edge of each clump.

@@ -21,4 +21,8 @@ export const VEHICLES: readonly VehicleSpec[] = [
   { kind: 'police', halfL: 2.4, halfW: 0.93, height: 1.46, pace: 1.04, weight: [2, 3] },
 ];
 
-export const PLAYER_CAR = { halfL: 2.22, halfW: 0.95, height: 1.24, wheelBase: 2.62, track: 1.6, wheelR: 0.34 };
+export const PLAYER_CAR = {
+  halfL: 2.22, halfW: 0.95, height: 1.24, wheelBase: 2.62, track: 1.6, wheelR: 0.34,
+  /** The four exhaust pipes: across, and their height. */
+  pipes: [-0.6, -0.46, 0.46, 0.6], pipeY: 0.325,
+};

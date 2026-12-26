@@ -75,8 +75,8 @@ export class PostFx {
         } else c = texture2D(t, vUv).rgb;
         // A hint of lens separation under nitro.
         if (nitro > 0.01) {
-          c.r = mix(c.r, texture2D(t, vUv - d * 0.010 * nitro).r, 0.7);
-          c.b = mix(c.b, texture2D(t, vUv + d * 0.010 * nitro).b, 0.7);
+          c.r = mix(c.r, texture2D(t, vUv - d * 0.005 * nitro).r, 0.7);
+          c.b = mix(c.b, texture2D(t, vUv + d * 0.005 * nitro).b, 0.7);
         }
         c += texture2D(bloom, vUv).rgb * 0.13;
         c *= 1.0 - 0.34 * smoothstep(0.35, 0.95, length(vUv - 0.5) * 1.15);

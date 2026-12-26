@@ -97,7 +97,7 @@ describe('quality scaler', () => {
     q.configure('auto', 'medium', 1);
     for (let i = 0; i < 50; i++) expect(q.sample(1.5)).toBe(false);
   });
-  it('fits the picture to the card before the run, and never up', () => {
+  it('chooses the sharpest picture that fits the card', () => {
     const q = new QualityScaler(() => {});
     q.configure('auto', 'medium', 1.25);
     expect(q.fit(12)).toBe(12);
@@ -106,8 +106,14 @@ describe('quality scaler', () => {
     expect(ms).toBeLessThan(14.5);
     const dpr = q.state.dpr;
     expect(dpr).toBeLessThan(1.05);
-    q.fit(9);
+    // The same scene timed again at its new size changes nothing.
+    q.fit(ms);
     expect(q.state.dpr).toBe(dpr);
+    // An easy scene gets the full picture back.
+    q.fit(5);
+    expect(q.state.dpr).toBe(1.25);
+    q.resize(0.8);
+    expect(q.state.dpr).toBeCloseTo(1);
     q.fit(400);
     expect(q.state.dpr).toBeCloseTo(1.25 * 0.64);
     expect(q.fit(NaN)).toBeNaN();

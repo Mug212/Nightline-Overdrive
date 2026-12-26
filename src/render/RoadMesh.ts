@@ -28,7 +28,6 @@ export class RoadMesh {
       fragmentPars: /* glsl */ `
         ${MIRROR_PARS}
         ${GROUND_PARS}
-        uniform float uSunHard;
         // Painted line of a given half width, faded by pixel coverage so it does not shimmer.
         float line(float d, float halfW) {
           float w = max(fwidth(d), 0.0001);
@@ -55,10 +54,10 @@ export class RoadMesh {
         float stain = nlNoise(vec2(x * 0.9, sl * 0.16)) * 0.65 + nlNoise(vec2(x * 3.1 + 9.0, s * 0.64)) * 0.35;
         vec2 patchId = vec2(floor((x + 7.2) / 3.6), floor(s / 24.0));
         float repaired = step(0.80, nlHash(patchId)) * step(0.12, fract(s / 24.0));
-        float seam = dash(s, 24.0, 0.09) * exp(-dist * 0.02);
+        float seam = dash(s, 24.0, 0.045) * exp(-dist * 0.02) * (0.4 + stain);
         vec3 asphalt = vec3(0.115, 0.118, 0.125) * (0.70 + 0.62 * mix(0.5, stones, smoothstep(0.02, 0.5, close)));
         asphalt *= 0.76 + 0.42 * stain;
-        asphalt *= 1.0 - 0.20 * rTrack - 0.24 * repaired - 0.5 * seam;
+        asphalt *= 1.0 - 0.20 * rTrack - 0.24 * repaired - 0.3 * seam;
         // Oil down the middle of each lane.
         asphalt *= 1.0 - 0.18 * smoothstep(0.45, 0.0, lane) * (0.5 + stain);
         // Long cracks sealed with tar wander along the edges of the wheel tracks, in places.
@@ -81,7 +80,8 @@ export class RoadMesh {
         rSnow = clamp(rSnow + uSnow * smoothstep(6.3, 7.4, abs(x)), 0.0, 1.0);
         // Driven snow is grey and lumpy, and goes to slush next to the tracks.
         vec3 slush = mix(vec3(0.34, 0.35, 0.37), vec3(0.60, 0.64, 0.70), smoothstep(0.35, 0.95, rSnow)) * (0.72 + 0.4 * stain) * (0.86 + 0.14 * stones);
-        diffuseColor.rgb = mix(diffuseColor.rgb, slush, rSnow * 0.92);
+        // Where tyres have cleared it, the asphalt is black with melt water.
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vec3(0.42, 0.47, 0.54), uSnow), slush, rSnow * 0.92);
         roughnessFactor = mix(mix(0.92, 0.42, uWet), 0.12, rPud);
         roughnessFactor = mix(roughnessFactor, 0.95, rSnow);
 
@@ -111,7 +111,7 @@ export class RoadMesh {
         // Paint and studs throw the beam straight back.
         totalEmissiveRadiance += (rPaint * 0.16 + stud * 5.0) * beam * vec3(0.9, 0.95, 1.0) * (1.0 - rSnow);
 
-        float fres = 0.02 + 0.98 * pow(1.0 - max(rV.y, 0.0), 5.0);
+        float fres = 0.02 + 0.98 * pow(1.0 - clamp(rV.y, 0.0, 1.0), 5.0);
         if (uRefl > 0.0) {
           vec3 refl = nlMirror(vec2(x, s), dist, uWet * mix(0.55, 1.0, rPud), rPud);
           float amount = fres * mix(0.16, mix(0.62, 0.95, rPud), uWet) + uWet * rPud * 0.03;
@@ -121,8 +121,7 @@ export class RoadMesh {
         }`,
       // The mirrored world replaces the plain sky in the water.
       lit: /* glsl */ `
-        reflectedLight.indirectSpecular *= mix(0.7 * (1.0 - rSnow), 0.12, uRefl);
-        reflectedLight.directSpecular *= uSunHard;`,
+        reflectedLight.indirectSpecular *= mix(0.7 * (1.0 - rSnow), 0.12, uRefl);`,
     });
     mat.envMapIntensity = 0.85;
     const inner = mat.onBeforeCompile;

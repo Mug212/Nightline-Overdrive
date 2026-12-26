@@ -713,12 +713,18 @@ const park = (g: GeoBuilder, rng: Rng): void => {
         }
       }
     });
-    // Chevron boards mark the outside of the bends.
+    // Warning boards at the rail. Their stripes slope down to the side where the traffic passes.
     for (let z = -15; z > -CHUNK; z -= 40) {
+      const x = side * 8.8, y = 1.55, w = 0.24, h = 0.42;
       g.as(FAC.METAL);
-      g.box(side * 8.8, 0.7, z, 0.07, 1.4, 0.07, STEEL);
-      g.as(FAC.LAMP, 0.6);
-      g.box(side * 8.8, 1.5, z, 0.7, 0.6, 0.05, '#ffb020');
+      g.box(x, 0.6, z, 0.07, 1.2, 0.07, STEEL);
+      g.as(FAC.LAMP, 0.2);
+      g.box(x, y, z, w * 2, h * 2, 0.04, '#f2a516');
+      g.as(FAC.PLAIN);
+      for (let k = 0; k < 3; k++) {
+        const low = y - h + 0.03 + k * 0.25, l = low + (side < 0 ? 0.17 : 0), r = low + (side < 0 ? 0 : 0.17);
+        g.quad([x - w, l, z + 0.03], [x + w, r, z + 0.03], [x + w, r + 0.12, z + 0.03], [x - w, l + 0.12, z + 0.03], '#15120c');
+      }
     }
   }
 };

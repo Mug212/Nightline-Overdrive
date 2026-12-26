@@ -6,7 +6,7 @@ import { OUT_PARS, output } from './output';
 const MAX = 420;
 
 /**
- * One pool for sparks, smoke and nitro flame. Velocities are relative to the ground, and the
+ * One pool for sparks, smoke and spray. Velocities are relative to the ground, and the
  * world's scroll is added on update. Premultiplied blending lets smoke cover while sparks glow.
  */
 export class Particles {
@@ -137,14 +137,6 @@ export class Particles {
     this.spawn(
       x + R.range(-0.12, 0.12), 0.12, z, R.range(-0.9, 0.9), R.range(0.8, 2.4), -forward * R.range(0.15, 0.45),
       R.range(0.25, 0.6), R.range(0.2, 0.42), 2.6, 2.4, c * (1 + night * 0.5), c, c * 1.02, cover,
-    );
-  }
-
-  flame(x: number, y: number, z: number, forward: number): void {
-    const R = this.rng;
-    this.spawn(
-      x, y, z, R.range(-0.3, 0.3), R.range(-0.1, 0.5), -forward + R.range(9, 17),
-      R.range(0.05, 0.12), R.range(0.2, 0.36), -1.2, 0, 0.55, 0.95, 2.4, 0,
     );
   }
 

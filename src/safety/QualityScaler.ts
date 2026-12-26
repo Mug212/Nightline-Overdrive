@@ -47,7 +47,7 @@ const LADDER: ((q: QualityState) => void)[] = [
 ];
 
 /** What the graphics card may take for a frame, ms. Well inside the target rate, because a card without a pause falls behind. */
-const FRAME_BUDGET: Record<Tier, number> = { low: 28, medium: 13.8, high: 13.8 };
+const FRAME_BUDGET: Record<Tier, number> = { low: 26, medium: 12.4, high: 12.4 };
 /** Share of the work that grows with the number of pixels. The rest is shapes. */
 const PIXEL_SHARE = 0.85;
 /** The coarsest picture worth choosing beforehand, as a share of the full one. */
@@ -106,21 +106,27 @@ export class QualityScaler {
   }
 
   /**
-   * Told how long a frame takes, goes at once to a picture that is just small enough, so the first run
-   * need not stutter for seconds before anything happens. Never goes up. Returns how long a frame should take now.
+   * Told how long a frame of a scene takes at the present size, chooses the sharpest picture that still fits,
+   * so a run need not stutter for seconds before anything happens. Call it at a cut only, never while driving.
+   * Returns how long a frame should take now.
    */
   fit(frameMs: number): number {
-    const budget = FRAME_BUDGET[this.state.tier];
-    if (this.setting !== 'auto' || !(frameMs > budget)) return frameMs;
-    const area = Math.max(0, budget / frameMs - (1 - PIXEL_SHARE)) / PIXEL_SHARE;
-    const next = Math.max(MIN_FIT, this.scale * Math.sqrt(area));
-    // Not worth a visible change.
-    if (next > this.scale * 0.96) return frameMs;
-    const share = (next / this.scale) ** 2;
-    this.scale = next;
+    if (this.setting !== 'auto' || !(frameMs > 0)) return frameMs;
+    const share = (scale: number): number => 1 - PIXEL_SHARE + PIXEL_SHARE * scale * scale;
+    const full = frameMs / share(this.scale);
+    const area = (FRAME_BUDGET[this.state.tier] / full - (1 - PIXEL_SHARE)) / PIXEL_SHARE;
+    this.resize(Math.min(1, Math.max(MIN_FIT, Math.sqrt(Math.max(0, area)))));
+    return full * share(this.scale);
+  }
+
+  /** Back to a size that fit() chose for this kind of scene before. */
+  resize(scale: number): void {
+    // A small change is not worth new picture buffers.
+    if (Math.abs(scale - this.scale) < 0.04 && scale !== 1) return;
+    if (scale === this.scale) return;
+    this.scale = scale;
     this.bad = 0;
     this.rebuild();
-    return frameMs * (1 - PIXEL_SHARE + PIXEL_SHARE * share);
   }
 
   /** Between runs only, and once per session, so quality never oscillates. */

@@ -16,13 +16,17 @@ const SETS = {
     { w: rain, at: 200, e: [-2.9, 1.0, 4.0, 0, 0.55, 0.2, 45] },
     { w: rain, at: 200, e: [0, 1.0, 5.4, 0, 0.65, 0, 38] },
   ],
-  traffic: ['hatch', 'sedan', 'suv', 'van', 'semi', 'bus', 'police', 'sedan', 'suv'].map((k, i) => ({
+  traffic: ['hatch', 'sedan', 'suv', 'van', 'semi', 'bus', 'police', 'bus', 'suv'].map((k, i) => ({
     w: i > 6 ? rain : day, at: 1500, k, e: i % 2 ? [-3.6, 1.3, -5.4, 0, 0.8, 0, 46] : [3.4, 1.4, 5.6, 0, 0.8, 0, 46], far: k === 'semi' ? 2.1 : k === 'bus' ? 1.7 : 1,
   })),
   tails: ['hatch', 'suv', 'van', 'semi', 'bus', 'police'].map((k) => ({ w: day, at: 1500, k, e: [-3.0, 1.7, 6.2, 0, 1, 0, 42], far: k === 'semi' ? 2.1 : k === 'bus' ? 1.7 : 1 })),
   chase: [
     { w: rain, at: 200 }, { w: day, at: 1500 }, { w: gold, at: 200 }, { w: night, at: 2900 }, { w: ['snow', -16], at: 6000 }, { w: ['fog', 9], at: 4400 },
     { w: ['storm', -14], at: 1500 }, { w: ['cloudy', 30], at: 4400 }, { w: ['rain', 30], at: 2900 },
+  ],
+  bus: [1, -1].flatMap((side) => [[4.6, 1.8, -7.4], [-4.6, 1.8, -7.4]].map(([x, y, z]) => ({ w: day, at: 1500, k: 'bus', side, e: [x, y, z, 0, 1.3, 0, 46], far: 1.4 }))),
+  snow: [
+    { w: ['snow', -16], at: 200 }, { w: ['snow', 25], at: 1500 }, { w: ['snow', -4], at: 2900 }, { w: ['snow', 25], at: 6000 }, { w: ['snow', -16], at: 4600 }, { w: ['snow', -16], at: 200, v: 'heli' },
   ],
   docks: [
     { w: day, at: 4700 }, { w: ['cloudy', 30], at: 5000 }, { w: rain, at: 4800 }, { w: gold, at: 5150 },

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockHosts } from './hosts';
 
 interface Hook {
-  engine: { quality: { configure(setting: string, detected: string, dpr: number): void }; sim: { player: { d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
+  engine: { render: { clock(sim: unknown): number }; quality: { configure(setting: string, detected: string, dpr: number): void }; sim: { player: { d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
   state(): { state: string; overlay: string };
   seed(n: number): void;
   difficulty(n?: number): void;
@@ -136,6 +136,19 @@ test('every screen opens and closes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('says so when a quality chosen by hand is too much for the device', async ({ page }) => {
+  const errors = await boot(page);
+  // A device that needs 50 ms for every picture, whatever this computer can do.
+  await page.evaluate(() => void (window.__NIGHTLINE__.engine.render.clock = () => 50));
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const quality = page.getByLabel('Graphics quality'), msg = page.locator('.settings .msg');
+  await quality.selectOption('high');
+  await expect(msg).toContainText('about 20 pictures a second', { timeout: 20000 });
+  await quality.selectOption('auto');
+  await expect(msg).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
 test('keyboard steers, brakes and fires nitro', async ({ page }) => {
   await boot(page);
   await startRun(page);
@@ -156,8 +169,8 @@ test('keyboard steers, brakes and fires nitro', async ({ page }) => {
   expect((await read()).nitro).toBeLessThan(before.nitro);
   await page.keyboard.up('ShiftLeft');
   await page.keyboard.down('Space');
-  await page.waitForTimeout(60);
-  expect((await read()).drive.brake).toBe(true);
+  // Asked again and again, because a busy computer can pause for longer than any fixed wait.
+  await expect.poll(async () => (await read()).drive.brake, { timeout: 3000 }).toBe(true);
   await page.keyboard.up('Space');
 });
 

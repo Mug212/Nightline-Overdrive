@@ -1,4 +1,5 @@
-// Store-page pictures with the display on, from one page load per shape. Usage: node scripts/shots.mjs wide|tall [quality] [regex]
+// Store-page pictures with the display on, from one page load per shape. Usage: node scripts/shots.mjs wide|tall|side [quality] [regex]
+// wide: a computer. tall and side: a phone held upright and sideways, with its touch controls.
 import { mkdirSync } from 'node:fs';
 import { N, play } from './lib.mjs';
 
@@ -13,10 +14,11 @@ const SHOTS = [
   ['heli', ['clear', -30], 200, 'heli', 11, 760, {}],
   ['snow', ['snow', -16], 6000, 'chase', 5, 640, {}],
   ['day', ['clear', 38], 1500, 'chase', 11, 700, { nitro: true, combo: 6 }],
+  ['nitro', ['rain', -40], 200, 'chase', 23, 620, { nitro: true, combo: 8 }],
   ['bridge', ['cloudy', 12], 2900, 'hood', 11, 420, {}],
 ].filter(([name]) => new RegExp(filter).test(name));
-const tall = shape === 'tall';
-await play({ width: tall ? 390 : 1280, height: tall ? 844 : 720, dpr: tall ? 2 : 1.5, limit: 110 }, async (page, { errors }) => {
+const [width, height, dpr] = { wide: [1280, 720, 1.5], tall: [390, 844, 2], side: [844, 390, 2] }[shape];
+await play({ width, height, dpr, touch: shape !== 'wide', limit: 110 }, async (page, { errors }) => {
   await page.evaluate(([n, q]) => {
     const E = window[n].engine;
     E.quality.configure(q, 'high', devicePixelRatio);
@@ -45,7 +47,12 @@ await play({ width: tall ? 390 : 1280, height: tall ? 844 : 720, dpr: tall ? 2 :
       }
     }, [N, weather, at, view, seed, steps, x]);
     // The canvas forgets its picture after a screenshot, so draw it in the same moment.
-    await page.evaluate((n) => { const E = window[n].engine; E.tick = () => E.renderFrame(0, performance.now()); }, N);
+    await page.evaluate((n) => {
+      const E = window[n].engine;
+      E.tick = () => E.renderFrame(0, performance.now());
+      // The name of the camera only shows for a moment after a change.
+      document.querySelector('.viewName').classList.remove('go');
+    }, N);
     await page.waitForTimeout(350);
     await page.screenshot({ path: `.shots/store-${shape}-${name}.png` });
     await page.evaluate((n) => { window[n].engine.tick = window.__tick; }, N);

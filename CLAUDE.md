@@ -48,7 +48,8 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 
 All of these use `scripts/lib.mjs`, which always closes its browser. Pictures go to `.shots/`. Run one at a time: they share the graphics chip.
 
-- `node scripts/sheet.mjs car|tails|traffic|chase|cockpit|views|docks [quality]`: contact sheet of many scenes
+- `node scripts/sheet.mjs car|tails|traffic|chase|snow|bus|cockpit|views|docks [quality]`: contact sheet of many scenes
+- `node scripts/shots.mjs wide|tall|side [quality] [regex]`: store pictures for a computer and for a phone upright and sideways. Two or three per run when memory is short
 - `node scripts/ui.mjs [regex]`: every screen at three window sizes
 - `W=1536 H=730 DPR=1.25 node scripts/perf.mjs auto`: frame rates on this computer
 - `node scripts/listen.mjs`: records a drive to a WAV file with a spectrogram

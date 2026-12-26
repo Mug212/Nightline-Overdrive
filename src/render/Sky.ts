@@ -181,7 +181,7 @@ export class Sky {
     this.strips.forEach((m, i) => {
       const c = (m.material as MeshBasicMaterial).color;
       if (i === 5 || i === 6) c.setRGB(0.55, 0.75, 1);
-      else c.setRGB(1, 0.6, 0.28);
+      else c.copy(world.uLampCol.value);
       c.multiplyScalar(warm[i]! * n);
       m.visible = n > 0.02;
     });

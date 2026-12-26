@@ -56,6 +56,8 @@ export const world = {
   uSunHard: { value: 1 },
   /** News helicopter searchlight. */
   uChop: { value: 0 },
+  /** Light of the nitro flames on the road behind the car. */
+  uJet: { value: 0 },
   uAtlas: { value: null as Texture | null },
 };
 

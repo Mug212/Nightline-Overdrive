@@ -8,6 +8,7 @@ import { clamp, lerp } from '../core/math';
 import { Rng } from '../core/Rng';
 import type { QualityState } from '../safety/QualityScaler';
 import type { Sim } from '../sim/Sim';
+import { Backlog } from './Backlog';
 import { Atmosphere } from './Atmosphere';
 import { updateBend } from './bend';
 import { CameraRig } from './CameraRig';
@@ -16,6 +17,7 @@ import { Cockpit, REAR_VIEW } from './Cockpit';
 import type { DashInfo } from './dashArt';
 import { Glows } from './Glows';
 import { GroundLight } from './GroundLight';
+import { Jets } from './Jets';
 import { ambient } from './light';
 import { Lightning } from './Lightning';
 import { output } from './output';
@@ -59,6 +61,7 @@ export class GameRenderer {
   private cockpit!: Cockpit;
   private sun = new DirectionalLight('#ffffff', 1);
   private ground = new GroundLight();
+  private jets = new Jets();
   private mirror: WebGLRenderTarget | null = null;
   private post: PostFx | null = null;
   private q: QualityState | null = null;
@@ -67,13 +70,13 @@ export class GameRenderer {
   private bakeGap = 0;
   private lost = false;
   private resets = 0;
+  readonly backlog: Backlog;
   private time = 0;
   private w = 1;
   private h = 1;
   private px = new Vector2();
   private pixel = new Uint8Array(4);
   private anchor = new Vector3();
-  private flameT = 0;
   private sprayT = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -83,6 +86,7 @@ export class GameRenderer {
     if (!ctx) throw new NoWebGL2Error('WebGL2 is not available');
     this.gl = new WebGLRenderer({ canvas, context: ctx, antialias: true });
     // The shaders do the film curve and the screen encoding themselves, see output.ts.
+    this.backlog = new Backlog(ctx);
     this.gl.outputColorSpace = LinearSRGBColorSpace;
     // Reading every shader log stalls the start, so the published game checks once, in warmUp.
     this.gl.debug.checkShaderErrors = __DEV_TOOLS__;
@@ -133,7 +137,7 @@ export class GameRenderer {
   buildFleet(): void {
     this.cars = new Cars(this.glows, this.ground);
     this.cockpit = new Cockpit(this.ground.cars, this.ground.brakes, Math.min(8, this.gl.capabilities.getMaxAnisotropy()));
-    this.cars.body.add(this.cockpit.group);
+    this.cars.body.add(this.cockpit.group, this.jets.mesh);
     this.scene.add(this.cars.group, this.glows.points, this.particles.points);
     this.prepare();
   }
@@ -187,13 +191,14 @@ export class GameRenderer {
     };
     // The first also waits for whatever was still going on, so its time says nothing.
     run(1);
-    let best = run(2);
-    // Go on while it still gets faster: a card that was idle needs a moment to wake up.
-    for (let i = 0; i < 5 && best < 100; i++) {
-      const ms = run(2);
-      const settled = ms > best * 0.93;
-      best = Math.min(best, ms);
-      if (settled) break;
+    // An idle card runs slowly to save power and takes a while to wake up, so the best of a fifth of a second counts.
+    const start = performance.now();
+    let best = Infinity;
+    let spent = 0;
+    // One slow sample may just be another program, so there are at least three, unless this truly is a slide show.
+    for (let i = 0; i < 3 ? spent < 700 : spent < 200; i++) {
+      best = Math.min(best, run(2));
+      spent = performance.now() - start;
     }
     return best;
   }
@@ -213,6 +218,7 @@ export class GameRenderer {
   }
 
   onLost(): void {
+    this.backlog.clear();
     this.resets++;
     this.lost = true;
   }
@@ -294,6 +300,8 @@ export class GameRenderer {
   /** -1 when the driver sits on the left, 1 on the right. */
   setSeat(seat: 1 | -1): void {
     this.camera.seat = this.cockpit.seat = seat;
+    // The driver sits at the middle of the road, so the kerb is on the other side.
+    this.cars.kerbSide.value = -seat;
   }
 
   private updateSky(dt: number, s: number): void {
@@ -371,11 +379,14 @@ export class GameRenderer {
     this.glows.begin();
     this.cars.update(p, sim.traffic.cars, alpha, this.time, dt);
     this.lampGlows(s);
+    this.jets.update(p.nitroOn && !p.crashed, dt);
+    this.jets.shine(this.glows, this.cars.car);
     this.glows.end();
     this.road.update(s, x, p.crashed || sim.parked ? 0 : p.yaw - p.driftAngle * 0.4, this.cars.head, p.braking || p.crashed ? 1 : 0);
     const inside = camera.inside && !onMenu && !p.crashed;
     this.cars.setInside(inside);
     this.cockpit.group.visible = inside;
+    this.jets.mesh.visible = this.jets.lit && !inside;
     this.world.update(s, inside && this.cockpit.rear ? REAR_VIEW : 0);
     this.emit(sim, x, dt);
     this.particles.update(dt, p.v);
@@ -495,14 +506,6 @@ export class GameRenderer {
         this.sprayT -= 0.02;
         this.particles.spray(x - 0.78, back * 0.8, p.v, this.air.night);
         this.particles.spray(x + 0.78, back * 0.8, p.v, this.air.night);
-      }
-    }
-    if (p.nitroOn) {
-      this.flameT += dt;
-      while (this.flameT > 0.008) {
-        this.flameT -= 0.008;
-        this.particles.flame(x - 0.42, 0.28, back + 0.1, p.v);
-        this.particles.flame(x + 0.42, 0.28, back + 0.1, p.v);
       }
     }
     if (p.damage > 0.55) {

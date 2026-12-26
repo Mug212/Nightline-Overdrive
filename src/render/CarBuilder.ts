@@ -6,6 +6,21 @@ import { weld } from './weld';
 export const PART = {
   TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, LEFT: 4, RIGHT: 5, GLASS: 6, ALLOY: 7, RUBBER: 8, PLATE: 9, GLOSS: 10, CABIN: 11, BLUE: 12, RED: 13, LENS: 14,
 } as const;
+/** Added to a part on the right flank, or taken away on the left, for what only the kerb side has: bus doors. */
+export const KERB = 0.25;
+
+/** Measures of the space behind a car's windows, in metres, carried by the glass in place of its colour. */
+export interface Cabin {
+  /** Lower and upper edge of the side windows. */
+  belt: number;
+  top: number;
+  /** Where the backs of the front seats stand. */
+  seat: number;
+  /** A wall right behind the seats, as in a van. */
+  closed?: boolean;
+}
+
+export const cabinData = (c: Cabin): [number, number, number] => [c.belt, c.top, c.seat + 10 + (c.closed ? 100 : 0)];
 
 type P3 = [number, number, number];
 export type Curve = [t: number, value: number][];
@@ -75,6 +90,8 @@ export class CarBuilder {
   private tris: number[] = [];
   private c = new Color();
   private bins = new Map<Axis, Map<number, number[]>>();
+  /** While set, all glass that is laid belongs to this cabin. */
+  cabin: Cabin | null = null;
 
   /** detail 1 is close up, 0 is a distant car. */
   constructor(readonly detail: number) {}
@@ -134,7 +151,8 @@ export class CarBuilder {
   private push(p: P3, n: P3, r: number, g: number, b: number, part: number): void {
     this.pos.push(...p);
     this.nor.push(...n);
-    this.col.push(r, g, b);
+    if (this.cabin && part === PART.GLASS) this.col.push(...cabinData(this.cabin));
+    else this.col.push(r, g, b);
     this.part.push(part);
   }
 
@@ -480,6 +498,26 @@ export class CarBuilder {
     this.face(b[3]!, b[2]!, t[2]!, t[3]!, color, part);
     this.face(b[0]!, b[3]!, t[3]!, t[0]!, color, part);
     this.face(b[2]!, b[1]!, t[1]!, t[2]!, color, part);
+    return this;
+  }
+
+  /** A bar lying on the roof from z0 to z1. It follows the roof and sinks into it at both ends. */
+  rail(x: number, z0: number, z1: number, w: number, h: number, color: string, part: number): this {
+    const n = 10, a = x - w / 2, b = x + w / 2;
+    let last: { z: number; low: number; top: number } | null = null;
+    for (let i = 0; i <= n; i++) {
+      const z = lerp(z0, z1, i / n);
+      const roof = this.hit('top', x, z)?.p[1];
+      if (roof === undefined) continue;
+      const now = { z, low: roof - 0.02, top: roof + h * Math.min(1, i, n - i) };
+      if (last) {
+        const p = last;
+        this.face([a, now.top, now.z], [b, now.top, now.z], [b, p.top, p.z], [a, p.top, p.z], color, part);
+        this.face([b, now.low, now.z], [b, p.low, p.z], [b, p.top, p.z], [b, now.top, now.z], color, part);
+        this.face([a, p.low, p.z], [a, now.low, now.z], [a, now.top, now.z], [a, p.top, p.z], color, part);
+      }
+      last = now;
+    }
     return this;
   }
 

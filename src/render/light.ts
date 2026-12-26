@@ -40,6 +40,7 @@ export const LIGHT_VERTEX = /* glsl */ `
 
 export const LIGHT_PARS = /* glsl */ `
 varying vec3 vNlAmb;
+uniform float uSunHard;
 uniform vec3 uAmbTop;
 uniform vec3 uAmbLow;
 
@@ -118,9 +119,10 @@ export const LIGHT_MAIN = /* glsl */ `
       float nh = clamp(dot(normal, h), 0.0, 1.0), vh = clamp(dot(nlEye, h), 0.0, 1.0);
       float fr = exp2((-5.55473 * vh - 6.98316) * vh);
       reflectedLight.directDiffuse = e * nlBody * 0.31831;
-      reflectedLight.directSpecular = e * nlGlint(nh, nlNl, nlNv, nlRough) * (nlF0 + (1.0 - nlF0) * fr);
+      // Under closed cloud there is no disc to mirror, only the bright sky, and that is in nlSky.
+      reflectedLight.directSpecular = e * (uSunHard * nlGlint(nh, nlNl, nlNv, nlRough)) * (nlF0 + (1.0 - nlF0) * fr);
       #ifdef NL_COAT
-      nlGloss = nlNl * lit * nlGlint(nh, nlNl, nlNv, min(0.05 + nlCurve, 1.0)) * (0.04 + 0.96 * fr);
+      nlGloss = nlNl * lit * uSunHard * nlGlint(nh, nlNl, nlNv, min(0.05 + nlCurve, 1.0)) * (0.04 + 0.96 * fr);
       #endif
     }
   }

@@ -33,6 +33,7 @@ export class GroundLight {
         ${GROUND_SPOT}
         uniform vec4 uCars[${ROAD_CARS}];
         uniform float uCarB[${ROAD_CARS}];
+        uniform float uJet;
         in vec2 vUv;
         out vec4 light;
         void main() {
@@ -63,6 +64,7 @@ export class GroundLight {
           float back = p.z - 2.2;
           float bx = p.x - uCar.x;
           diff += vec3(1.0, 0.04, 0.02) * (0.4 * uNight + 3.0 * uCar.w) * step(0.0, back) * exp(-max(back, 0.0) * 0.6) * exp(-bx * bx / 1.6);
+          diff += vec3(0.14, 0.40, 1.0) * mix(1.6, 6.0, uNight) * uJet * step(-0.6, back) * exp(-max(back, 0.0) * 0.6) * exp(-bx * bx / 1.9);
           light = vec4(diff, shade);
         }`,
     }));
