@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { areas, inMiles, landFor, langFor, localName, shopWords, signColour, type Lang } from '../../src/config/places';
-import { CITIES, distanceKm } from '../../src/services/cities';
+import { areas, inMiles, landFor, langFor, localName, shopWords, signColour, thirdName, type Lang } from '../../src/config/places';
+import { CITIES, distanceKm, searchCities } from '../../src/services/cities';
+import { ROADS } from '../../src/ui/WeatherPanel';
 
 const LANGS = 'en hi mr bn ta te kn ml gu pa od ur ne ja zh tw ko ar es fr de it pt ru th tr vi id el fa'.split(' ') as Lang[];
 
@@ -14,6 +15,13 @@ describe('places', () => {
     for (const [name, country, local] of [['Mumbai', 'IN', 'मुंबई'], ['Chennai', 'IN', 'சென்னை'], ['Tokyo', 'JP', '東京'], ["Xi'an", 'CN', '西安'], ['Abu Dhabi', 'AE', 'أبوظبي'], ['Goa', 'IN', 'गोंय'], ['London', 'GB', '']] as const) {
       expect(localName(name, country)).toBe(local);
     }
+  });
+  it('writes signs in Kashmir three times', () => {
+    expect([localName('Gulmarg', 'IN'), thirdName('Gulmarg', 'IN'), langFor('IN', 'Gulmarg')]).toEqual(['گلمرگ', 'गुलमर्ग', 'ur']);
+    expect(thirdName('Mumbai', 'IN')).toBe('');
+  });
+  it('has every famous road in the table', () => {
+    for (const r of ROADS) expect(searchCities(r)[0]?.name).toBe(r);
   });
   it('has sixteen words for the shops of every language', () => {
     for (const l of LANGS) expect(shopWords(l).filter((w) => w.trim()), l).toHaveLength(16);
@@ -32,6 +40,7 @@ describe('places', () => {
   });
   it('countries get their own land, sign colour and unit', () => {
     expect([landFor('IN'), landFor('AE'), landFor('TH'), landFor('DE')]).toEqual(['india', 'desert', 'tropic', 'temperate']);
+    expect([[34.08, 74.8], [34.15, 77.58], [31.1, 77.17], [27.33, 88.61], [28.61, 77.21], [32.73, 74.86], [30.73, 76.78]].map(([lat, lon]) => landFor('IN', { lat: lat!, lon: lon! }))).toEqual(['himalaya', 'himalaya', 'himalaya', 'himalaya', 'india', 'india', 'india']);
     expect(signColour('DE')).not.toBe(signColour('IN'));
     expect([inMiles('US'), inMiles('IN')]).toEqual([true, false]);
   });

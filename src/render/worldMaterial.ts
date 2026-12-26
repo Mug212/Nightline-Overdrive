@@ -15,7 +15,7 @@ const LEAF_PARS = /* glsl */ `
   // Which level of the picture a pixel needs. Taken by hand, because it also says how thin the leaves have become.
   float lcLod(vec2 uv) {
     vec2 a = dFdx(uv) * vec2(2048.0, 1024.0), b = dFdy(uv) * vec2(2048.0, 1024.0);
-    return clamp(0.5 * log2(max(max(dot(a, a), dot(b, b)), 0.0001)) - 0.4, 0.0, 4.5);
+    return clamp(0.5 * log2(max(max(dot(a, a), dot(b, b)), 0.0001)) - 0.4, 0.0, 3.2);
   }`;
 /** Cuts a palm leaf into fingers, and a plant out of its card. */
 const leafCut = /* glsl */ `

@@ -1,7 +1,7 @@
 import { PRESETS, WEATHER, type WeatherChoice, type WeatherKind } from '../config/weather';
 import { clamp } from '../core/math';
 import type { Region } from '../config/vehicles';
-import { areas, inMiles, type Land, landFor, langFor, localName, signColour, type SignText } from '../config/places';
+import { areas, inMiles, type Land, landFor, langFor, localName, signColour, type SignText, thirdName } from '../config/places';
 import { type City, distanceKm, driveSideFor, nearestCities, regionFor } from './cities';
 import { moonPhase, sunAt } from './SunMoon';
 import type { WeatherSync } from './WeatherSync';
@@ -68,7 +68,7 @@ export class Outside {
       .filter((a) => a.far > 2.5 && a.far < 45)
       .sort((a, b) => a.far - b.far)
       .slice(0, 3);
-    const row = (x: { city: City; km: number }): SignText['near'][number] => ({ name: x.city.name, local: localName(x.city.name, x.city.country), far: x.km });
+    const row = (x: { city: City; km: number }): SignText['near'][number] => ({ name: x.city.name, local: localName(x.city.name, x.city.country), third: thirdName(x.city.name, x.city.country), far: x.km });
     const cities = nearestCities(place, 6).map(row);
     // Where no part of the city is known by name, both signs show other cities.
     const near = [...round, ...cities].slice(0, 3);
@@ -76,6 +76,7 @@ export class Outside {
     return {
       city: place.name,
       local: localName(place.name, place.country),
+      third: thirdName(place.name, place.country),
       temp: report.tempC === null || choice !== 'live' ? '' : `${Math.round(report.tempC)}°C`,
       near: scale(near),
       away: scale(cities.filter((c) => !near.includes(c)).slice(0, 3)),

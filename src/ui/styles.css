@@ -149,6 +149,11 @@ button:active { translate: 0 var(--h); box-shadow: var(--lip), 0 0 0 var(--side)
 .modes button { --h: 3px; background: none; box-shadow: none; color: var(--dim); min-height: 46px; padding: 3px 16px 0; border-radius: 9px; }
 .modes button:hover { color: var(--white); background: #16203a; }
 .modes [aria-pressed='true'], .modes [aria-pressed='true']:hover { background: var(--white); color: #0c1424; box-shadow: 0 3px 0 #8d9ab2, 0 6px 10px rgba(0, 0, 0, 0.5); }
+/* How to steer is a question for hands on glass only. */
+.steerBy { display: none; }
+@media (pointer: coarse) {
+  .steerBy { display: block; margin-top: 14px; }
+}
 .today { width: min(100%, 520px); }
 .missions { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .missions li { display: grid; grid-template-columns: auto 1fr auto; column-gap: 12px; align-items: center; padding: 9px 14px 9px 10px; background: var(--panel); border-radius: 9px; box-shadow: var(--lip), 0 2px 0 var(--side); }
@@ -224,6 +229,9 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
 .weatherCard .found { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: -4px; }
 .weatherCard .found button { justify-content: space-between; padding: 3px 14px 0; }
 .weatherCard .found small { color: var(--dim); font: 400 13px/1 var(--text); }
+.weatherCard .roads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.weatherCard .roads small { flex: 1 0 100%; color: var(--dim); font: 400 14px/1.2 var(--text); }
+.weatherCard .roads button { flex: 1 1 auto; min-height: 44px; padding: 3px 12px 0; font-size: 14px; background: #1b2740; }
 .weatherCard .two { display: flex; gap: 8px; }
 .weatherCard .two button { flex: 1; padding: 3px 12px 0; }
 .weatherCard .msg, .weatherCard .fine { margin: 0; }
@@ -435,6 +443,9 @@ body:has(.touch:not([hidden])) .hud .body { margin-top: 6px; }
   .menu .toGarage, .toMissions { min-height: 58px; }
   .menu .primary { min-width: 0; }
   .menu h2 { display: none; }
+  .speedBy { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .speedBy .hint { flex: 1 0 100%; margin: 0; max-width: none; }
+  .steerBy { margin: 0; }
   .modes button { min-height: 44px; }
   .wideStats { grid-template-columns: repeat(4, 1fr); left: calc(var(--sl) + min(400px, 48vw) + 12px); bottom: 14px; padding: 9px 14px 11px; gap: 6px 14px; }
   .wideStats .stat span { font-size: 12px; }

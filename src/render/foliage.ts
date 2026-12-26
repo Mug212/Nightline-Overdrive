@@ -12,9 +12,9 @@ export interface PlantCard {
   h: number;
 }
 const card = (x: number, y: number, pw: number, ph: number, w: number, h: number): PlantCard => {
-  // Half a pixel in, so a neighbour in the sheet never shows at the edge.
-  const p = 0.75;
-  return { uv: [(x + p) / W, 1 - (y + ph - p) / H, (x + pw - p) / W, 1 - (y + p) / H], w, h };
+  // A little inside, or the neighbours in the sheet show at the edge when the picture is drawn small.
+  const p = 6, foot = 0.75;
+  return { uv: [(x + p) / W, 1 - (y + ph - foot) / H, (x + pw - p) / W, 1 - (y + p) / H], w: w * (1 - (2 * p) / pw), h: h * (1 - (p + foot) / ph) };
 };
 
 export const PLANTS = {

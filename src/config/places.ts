@@ -10,7 +10,7 @@ const lands: Record<Exclude<Land, 'temperate' | 'himalaya'>, string> = {
 };
 /** The high Himalaya: boxes of latitude and longitude, from Kashmir to Arunachal. */
 const HEIGHTS: [string, south: number, north: number, west: number, east: number][] = [
-  ['IN', 32.6, 37, 74, 80], ['IN', 30.85, 33.3, 76.6, 79.5], ['IN', 29.3, 31.4, 78.35, 81], ['IN', 26.95, 28.2, 88, 88.95], ['IN', 27.1, 29.5, 91.5, 97.4],
+  ['IN', 32.85, 37, 74, 80], ['IN', 30.85, 33.3, 76.6, 79.5], ['IN', 31.9, 33.3, 75.9, 77], ['IN', 30.4, 31.4, 77.9, 79], ['IN', 29.3, 31.4, 78.35, 81], ['IN', 26.95, 28.2, 88, 88.95], ['IN', 27.1, 29.5, 91.5, 97.4],
   ['NP', 27.45, 30.5, 80, 88.3], ['BT', 26.6, 28.4, 88.7, 92.2], ['PK', 34.1, 37.2, 71.5, 77.5],
 ];
 /** Without a position only the country decides. */
@@ -65,7 +65,10 @@ export const shopWords = (lang: Lang): readonly string[] => WORDS[lang].split(',
 /** Indian cities by the script of their state, each with its name in that script. */
 const INDIA: [Lang, string][] = [
   ['mr', 'Mumbai मुंबई|Pune पुणे|Nagpur नागपूर|Nashik नाशिक|Kolhapur कोल्हापूर|Solapur सोलापूर|Goa गोंय'],
-  ['hi', 'Delhi दिल्ली|Jaipur जयपुर|Lucknow लखनऊ|Kanpur कानपुर|Indore इंदौर|Bhopal भोपाल|Patna पटना|Agra आगरा|Varanasi वाराणसी|Dehradun देहरादून|Ranchi रांची|Raipur रायपुर|Jodhpur जोधपुर|Udaipur उदयपुर|Kota कोटा|Gwalior ग्वालियर|Jabalpur जबलपुर|Prayagraj प्रयागराज|Gorakhpur गोरखपुर|Meerut मेरठ|Bareilly बरेली|Jamshedpur जमशेदपुर|Dhanbad धनबाद|Shimla शिमला|Srinagar श्रीनगर|Jammu जम्मू|Leh लेह'],
+  ['hi', 'Delhi दिल्ली|Jaipur जयपुर|Lucknow लखनऊ|Kanpur कानपुर|Indore इंदौर|Bhopal भोपाल|Patna पटना|Agra आगरा|Varanasi वाराणसी|Dehradun देहरादून|Ranchi रांची|Raipur रायपुर|Jodhpur जोधपुर|Udaipur उदयपुर|Kota कोटा|Gwalior ग्वालियर|Jabalpur जबलपुर|Prayagraj प्रयागराज|Gorakhpur गोरखपुर|Meerut मेरठ|Bareilly बरेली|Jamshedpur जमशेदपुर|Dhanbad धनबाद|Shimla शिमला|Jammu जम्मू|Leh लेह|Udhampur उधमपुर|Katra कटड़ा|Manali मनाली|Kullu कुल्लू|Dharamshala धर्मशाला|Mandi मंडी|Keylong केलांग|Nainital नैनीताल|Mussoorie मसूरी|Rishikesh ऋषिकेश|Haridwar हरिद्वार|Joshimath जोशीमठ|Tawang तवांग'],
+  // In Kashmir a sign says it three times: Urdu, Hindi, English.
+  ['ur', 'Srinagar سری نگر/श्रीनगर|Gulmarg گلمرگ/गुलमर्ग|Sonamarg سونمرگ/सोनमर्ग|Pahalgam پہلگام/पहलगाम|Anantnag اننت ناگ/अनंतनाग|Baramulla بارہمولہ/बारामूला|Ganderbal گاندربل/गांदरबल|Kupwara کپواڑہ/कुपवाड़ा|Qazigund قاضی گنڈ/क़ाज़ीगुंड|Banihal بانہال/बनिहाल|Drass دراس/द्रास|Kargil کرگل/कारगिल'],
+  ['ne', 'Gangtok गान्तोक|Darjeeling दार्जिलिङ'],
   ['pa', 'Chandigarh ਚੰਡੀਗੜ੍ਹ|Amritsar ਅੰਮ੍ਰਿਤਸਰ|Ludhiana ਲੁਧਿਆਣਾ|Jalandhar ਜਲੰਧਰ'],
   ['gu', 'Ahmedabad અમદાવાદ|Surat સુરત|Vadodara વડોદરા|Rajkot રાજકોટ'],
   ['bn', 'Kolkata কলকাতা|Siliguri শিলিগুড়ি|Agartala আগরতলা|Guwahati গুৱাহাটী'],
@@ -105,19 +108,22 @@ const pair = (row: string): [string, string] => {
   const m = /^([A-Za-zÀ-ɏ'. -]+?)(?: ([^A-Za-zÀ-ɏ'. -].*))?$/.exec(row);
   return m ? [m[1]!, m[2] ?? ''] : [row, ''];
 };
-const names = new Map<string, { local: string; lang?: Lang }>();
+const names = new Map<string, { local: string; third?: string; lang?: Lang }>();
 for (const [lang, rows] of INDIA) for (const row of rows.split('|')) {
   const [name, local] = pair(row);
-  names.set(`IN ${name}`, { local, lang });
+  const [first, third] = local.split('/');
+  names.set(`IN ${name}`, { local: first!, third, lang });
 }
 for (const row of ABROAD.split('|')) {
   const [name, local] = pair(row);
   names.set(name, { local });
 }
-const known = (name: string, country: string): { local: string; lang?: Lang } | undefined => names.get(country === 'IN' ? `IN ${name}` : name);
+const known = (name: string, country: string): { local: string; third?: string; lang?: Lang } | undefined => names.get(country === 'IN' ? `IN ${name}` : name);
 
 /** The name as people there write it. Empty where that is the Latin one, or not known. */
 export const localName = (name: string, country: string): string => known(name, country)?.local ?? '';
+/** The name once more in Hindi, where the signs carry three scripts. */
+export const thirdName = (name: string, country: string): string => known(name, country)?.third ?? '';
 /** near is the closest listed city, for a village that is not listed itself. */
 export const langFor = (country: string, city: string, near = ''): Lang => {
   if (country === 'IN') return known(city, country)?.lang ?? known(near, country)?.lang ?? 'hi';
@@ -130,15 +136,18 @@ export const areas: readonly Area[] = AREAS.split('|').map((row) => {
   return { name: name!, local: local!, lat: Number(m[2]), lon: Number(m[3]) };
 });
 
+interface Row { name: string; local: string; third?: string; far: number }
 /** Everything the signs over the road and the shops beside it say. */
 export interface SignText {
   city: string;
   /** The same name in the script of the place, or empty. */
   local: string;
+  /** And in a third script, in Kashmir. */
+  third: string;
   temp: string;
   /** Parts of this city, and other cities, each with its true distance. */
-  near: { name: string; local: string; far: number }[];
-  away: { name: string; local: string; far: number }[];
+  near: Row[];
+  away: Row[];
   colour: string;
   lang: Lang;
   land: Land;

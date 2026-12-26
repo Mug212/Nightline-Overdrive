@@ -29,6 +29,7 @@ export interface ScreenActions extends PlaceActions {
 type ScreenName = 'menu' | 'pause' | 'results' | 'settings' | 'weather' | 'garage' | 'lost';
 
 const MODES: readonly [DriveMode, IconName][] = [['auto', 'play'], ['pedal', 'gas'], ['gears', 'gearbox']];
+const STEERS: readonly [TouchScheme, IconName][] = [['slide', 'thumb'], ['buttons', 'arrows'], ['tilt', 'tilt']];
 const COUNT_UP_MS = 700;
 /** Ignore taps that were really the last brake or steer input before the crash. */
 const TAP_GUARD_MS = 350;
@@ -67,7 +68,9 @@ export class Screens {
          <button class="square" data-a="settings" aria-label="${t('settings')}">${icon('settings')}</button></div>
          <div class="speedBy"><h2>${t('drive_label')}</h2>
          <div class="modes" role="group" aria-label="${t('drive_label')}">${MODES.map(([m, i]) => `<button data-mode="${m}">${icon(i)}<span>${t(`drive_${m}`)}</span></button>`).join('')}</div>
-         <p class="hint"></p></div>
+         <div class="steerBy"><h2>${t('steer_label')}</h2>
+         <div class="modes" role="group" aria-label="${t('steer_label')}">${STEERS.map(([m, i]) => `<button data-steer="${m}">${icon(i)}<span>${t(m)}</span></button>`).join('')}</div></div>
+         <p class="hint" role="status"></p></div>
          <div class="today"><h2>${t('missionsToday')}</h2><ul class="missions"></ul></div>`,
       ),
       pause: this.add(
@@ -250,10 +253,11 @@ export class Screens {
   }
 
   private refreshMode(): void {
-    const { drive } = this.store.data.settings;
+    const { drive, touch } = this.store.data.settings;
+    for (const b of this.els.menu.querySelectorAll<HTMLElement>('[data-steer]')) b.setAttribute('aria-pressed', String(b.dataset.steer === touch));
     for (const b of this.els.menu.querySelectorAll<HTMLElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === drive));
     const coarse = matchMedia('(pointer: coarse)').matches;
-    this.els.menu.querySelector('.hint')!.textContent = t(`${coarse ? 'hintTouch' : 'hintKeys'}_${drive}`);
+    this.els.menu.querySelector('.hint')!.textContent = coarse ? `${t(`steerBy_${touch}`)} ${t(`hintTouch_${drive}`)}` : t(`hintKeys_${drive}`);
   }
 
   /** The city or its weather changed. */
@@ -264,7 +268,8 @@ export class Screens {
   /** The camera can be changed with a key while driving, and the save may have been refused. */
   private refreshSettings(): void {
     const s = this.store.data.settings;
-    for (const key of ['view', 'drive'] as const) this.els.settings.querySelector<HTMLSelectElement>(`[data-s="${key}"]`)!.value = s[key];
+    this.els.settings.querySelector<HTMLElement>('[data-tilt]')!.hidden = s.touch !== 'tilt';
+    for (const key of ['view', 'drive', 'touch'] as const) this.els.settings.querySelector<HTMLSelectElement>(`[data-s="${key}"]`)!.value = s[key];
     this.message(!this.store.persistent ? t('storageOff') : this.slowFps ? t('tooHeavy', { n: this.slowFps }) : '');
   }
 
@@ -283,7 +288,9 @@ export class Screens {
     const target = e.target as HTMLElement;
     const a = target.closest<HTMLElement>('[data-a]')?.dataset.a;
     const mode = target.closest<HTMLElement>('[data-mode]')?.dataset.mode as DriveMode | undefined;
-    if (a || mode) this.act.tapped();
+    const steer = target.closest<HTMLElement>('[data-steer]')?.dataset.steer as TouchScheme | undefined;
+    if (a || mode || steer) this.act.tapped();
+    if (steer) return void this.steerBy(steer);
     if (mode) {
       this.store.data.settings.drive = mode;
       this.store.save();
@@ -316,6 +323,21 @@ export class Screens {
     } else if (a === 'log') void this.copyLog();
     else if (this.els.lost.contains(target)) this.act.contextTap();
     else if (this.els.results.contains(target) && this.tapReady) this.act.play();
+  }
+
+  /** Tilt needs the phone's consent, which it only gives in answer to a tap like this one. */
+  private async steerBy(scheme: TouchScheme): Promise<void> {
+    const hint = this.els.menu.querySelector('.hint')!, s = this.store.data.settings;
+    let refused = false;
+    if (scheme === 'tilt') {
+      hint.textContent = t('tiltAsking');
+      refused = !(await this.act.enableTilt());
+    }
+    s.touch = refused ? 'slide' : scheme;
+    this.store.save();
+    this.act.settingsChanged('touch');
+    this.refreshMode();
+    if (refused) hint.textContent = t('tiltOff');
   }
 
   private async copyLog(): Promise<void> {

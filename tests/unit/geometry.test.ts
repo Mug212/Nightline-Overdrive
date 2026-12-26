@@ -84,7 +84,7 @@ describe('generated shapes', () => {
     expect(count(heroGeometry('coupe', 'QWERTYU'))).toBeGreaterThan(bare + 40);
   });
 
-  it.each(['temperate', 'india', 'desert', 'tropic'] as const)('has a sound roadside: %s', (land) => {
+  it.each(['temperate', 'india', 'desert', 'tropic', 'himalaya'] as const)('has a sound roadside: %s', (land) => {
     const near: number[] = [], far: number[] = [];
     for (const s of new World(7, land).list()) {
       sound('chunk', s.near);

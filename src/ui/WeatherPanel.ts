@@ -32,6 +32,9 @@ export interface PlaceActions {
   searchOnline(query: string): Promise<City[]>;
 }
 
+/** Places worth a drive, one tap away. All of them are in the bundled table. */
+export const ROADS = ['Srinagar', 'Gulmarg', 'Sonamarg', 'Manali', 'Mumbai', 'Delhi'] as const;
+
 const presetIcon = (c: WeatherChoice): IconName => (c === 'live' ? 'pin' : skyIcon(PRESETS[c].kind, PRESETS[c].sunDeg));
 
 /** The weather chip on the menu, and the panel behind it. */
@@ -49,6 +52,7 @@ export class WeatherPanel {
       <div class="skies" role="group" aria-label="${t('weather')}">${CHOICES.map((c) => `<button data-sky="${c}">${icon(presetIcon(c))}<span>${t(`sky_${c}`)}</span></button>`).join('')}</div>
       <label class="find">${icon('search')}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="40" placeholder="${t('searchCity')}" aria-label="${t('searchCity')}"></label>
       <div class="found" hidden></div>
+      <div class="roads" role="group" aria-label="${t('famousRoads')}"><small>${t('famousRoads')}</small>${ROADS.map((r) => `<button data-road="${r}">${r}</button>`).join('')}</div>
       <div class="two"><button data-w="gps">${icon('pin')}${t('useGps')}</button><button data-w="auto">${t('findAuto')}</button></div>
       <p class="msg" role="status"></p>
       <p class="fine">${t('privacy')}</p>
@@ -155,7 +159,10 @@ export class WeatherPanel {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.sky) this.act.setSky(b.dataset.sky as WeatherChoice);
-    else if (b.dataset.city) this.pick(Number(b.dataset.city));
+    else if (b.dataset.road) {
+      const city = this.act.search(b.dataset.road)[0];
+      if (city) this.act.useCity(city);
+    } else if (b.dataset.city) this.pick(Number(b.dataset.city));
     else if (b.dataset.w === 'auto') this.act.useAuto();
     else if (b.dataset.w === 'gps') {
       b.disabled = true;

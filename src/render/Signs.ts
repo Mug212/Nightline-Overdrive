@@ -24,6 +24,17 @@ const DESI: typeof BRANDS = [
   ['LOHA SINGH CEMENT', "Stronger than uncle's advice.", '#3b3f45', '#ffffff', '#ff7a1a'],
   ['HAATHI INSURANCE', 'We never forget.', '#176b3a', '#f6ffe9', '#ffd84a'],
 ];
+/** And for the mountain road, where every second board is a word of warning. */
+const HILL: typeof BRANDS = [
+  ['KEHWA KETTLE', 'Saffron in. Cold out.', '#7a2f12', '#fff1d6', '#ffc04a'],
+  ['EASY ON THE BENDS', 'The valley is patient. Be the same.', '#f2c417', '#15120a', '#15120a'],
+  ['SHIKARA TELECOM', 'Our signal floats.', '#0c5a72', '#ffffff', '#ffd23c'],
+  ['BETTER LATE', 'Than down there.', '#f2c417', '#15120a', '#b3201a'],
+  ['WALNUT BROTHERS', 'Hard to crack since 1961.', '#4a2e1b', '#f6e7cd', '#d79a52'],
+  ['THESE ROCKS FALL', 'They never look first.', '#f2c417', '#15120a', '#15120a'],
+  ['ORCHARD APPLE JUICE', 'From that tree. No, that one.', '#a3161f', '#ffffff', '#9fd64a'],
+  ['PASHMINA PIT STOP', 'Warm hands, warm engine.', '#20406b', '#ffffff', '#f0a9c0'],
+];
 /** One colour for each of the sixteen words of config/places.ts. */
 const NEON = ['#ff5a4d', '#ffb03a', '#5affc8', '#ff4f9a', '#58ff7a', '#ffd75a', '#ff62c8', '#6ab8ff', '#ff7a3a', '#7af0ff', '#e8f2ff', '#5a9bff', '#ffd23a', '#ff4a3a', '#ffe2a8', '#8dff6a'];
 export const BRAND_COUNT = BRANDS.length;
@@ -45,7 +56,7 @@ export class Signs {
   readonly texture: CanvasTexture;
   private canvas = document.createElement('canvas');
   private g: CanvasRenderingContext2D;
-  private text: SignText = { city: t('signCentre'), local: '', temp: '', near: [], away: [], colour: '#0a5a3c', lang: 'en', land: 'temperate' };
+  private text: SignText = { city: t('signCentre'), local: '', third: '', temp: '', near: [], away: [], colour: '#0a5a3c', lang: 'en', land: 'temperate' };
 
   constructor(size: number, anisotropy: number) {
     this.canvas.width = this.canvas.height = size;
@@ -95,7 +106,7 @@ export class Signs {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.textBaseline = 'middle';
     for (let i = 0; i < GANTRIES; i++) this.inCell(gantryCell(i), (w, h) => this.gantry(i, w, h));
-    (this.text.land === 'india' ? DESI : BRANDS).forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
+    (this.text.land === 'india' ? DESI : this.text.land === 'himalaya' ? HILL : BRANDS).forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
     const words = shopWords(this.text.lang);
     NEON.forEach((c, i) => {
       this.inCell(neonCell(i), (w, h) => {
@@ -119,7 +130,7 @@ export class Signs {
   /** Real road-sign manners: one plain colour, a white border, arrows over the lanes, distances on the right, two scripts. */
   private gantry(i: number, w: number, h: number): void {
     const { g } = this;
-    const { city, local, temp, near, away, colour } = this.text;
+    const { city, local, third, temp, near, away, colour } = this.text;
     g.fillStyle = colour;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = g.fillStyle = '#f2f7f4';
@@ -128,7 +139,13 @@ export class Signs {
     g.textAlign = 'left';
     if (i === 0) {
       const low = temp || t('signSafe');
-      if (local) {
+      if (local && third) {
+        this.fit(local, w * 0.08, h * 0.2, w * 0.5, h * 0.19);
+        this.fit(third, w * 0.08, h * 0.39, w * 0.5, h * 0.17);
+        this.fit(city, w * 0.08, h * 0.57, w * 0.6, h * 0.18);
+        g.textAlign = 'right';
+        if (temp) this.fit(temp, w * 0.92, h * 0.4, w * 0.28, h * 0.22, '400');
+      } else if (local) {
         this.fit(local, w * 0.08, h * 0.23, w * 0.84, h * 0.22);
         this.fit(city, w * 0.08, h * 0.47, w * (temp ? 0.6 : 0.84), h * 0.21);
         g.textAlign = 'right';
@@ -145,7 +162,11 @@ export class Signs {
     list.forEach((r, k) => {
       const y = h * (0.22 + k * 0.285);
       g.textAlign = 'left';
-      if (r.local) {
+      if (r.local && r.third) {
+        this.fit(r.local, w * 0.08, y - h * 0.075, w * 0.3, h * 0.12);
+        this.fit(r.third, w * 0.4, y - h * 0.075, w * 0.32, h * 0.115);
+        this.fit(r.name, w * 0.08, y + h * 0.065, w * 0.64, h * 0.125);
+      } else if (r.local) {
         this.fit(r.local, w * 0.08, y - h * 0.065, w * 0.62, h * 0.125);
         this.fit(r.name, w * 0.08, y + h * 0.07, w * 0.62, h * 0.125);
       } else this.fit(r.name, w * 0.08, y, w * 0.62, h * 0.19);

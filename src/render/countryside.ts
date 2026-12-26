@@ -336,7 +336,7 @@ export const treeTunnel = (g: GeoBuilder, rng: Rng): void => {
   for (const side of [-1, 1]) {
     for (let z = 5; z < CHUNK; z += 10.6) {
       if (rng.chance(0.08)) continue;
-      grow(g, rng, 'neem', side * rng.range(11.2, 12), -z - rng.range(-1.2, 1.2), rng.range(13.5, 17), 0, true);
+      grow(g, rng, 'neem', side * rng.range(10.4, 11.2), -z - rng.range(-1.2, 1.2), rng.range(15, 19), 0, true);
     }
     for (let i = 0; i < 9; i++) plant(g, rng, side * rng.range(20, 34), -rng.range(0, CHUNK), rng.range(9, 12), ['neem', 'bamboo', 'eucalyptus']);
     for (let i = 0; i < 20; i++) plant(g, rng, side * rng.range(90, 190), -rng.range(0, CHUNK), rng.range(9, 13), ['neem', 'neem', 'eucalyptus']);

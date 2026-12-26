@@ -282,6 +282,7 @@ export class GameEngine {
     this.hud.setCount('');
     this.fsm.setOverlay('NONE');
     this.loop.reset();
+    this.input.tilt.calibrate();
     if (this.fsm.state === 'MENU') this.screens.show('menu');
     this.bus.emit('resumed', {});
   }
@@ -437,6 +438,8 @@ export class GameEngine {
     } else if (to === 'COUNTDOWN') {
       if (from === 'RESULTS') this.quality.betweenRuns();
       this.lookOutside(FADE.screen);
+      // However the phone is held now, that is straight ahead.
+      this.input.tilt.calibrate();
       const seed = this.resetSim(this.runOptions);
       this.missions.begin();
       this.earned = 0;

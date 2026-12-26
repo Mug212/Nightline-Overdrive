@@ -243,6 +243,32 @@ test('keyboard steers, brakes and fires nitro', async ({ page }) => {
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test('tilt is one tap on the menu, starts straight, and steers the way the phone turns', async ({ page }) => {
+    await boot(page);
+    // Without a sensor the choice falls back, and says why.
+    await page.locator('[data-steer=tilt]').tap();
+    await expect(page.locator('.menu .hint')).toContainText('tilt sensor');
+    await expect(page.locator('[data-steer=slide]')).toHaveAttribute('aria-pressed', 'true');
+    // A phone held upright, leaning back a little and a few degrees askew.
+    await page.evaluate(() => {
+      const w = window as unknown as { roll: number };
+      w.roll = 6;
+      setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 35, gamma: w.roll })), 16);
+    });
+    await page.locator('[data-steer=tilt]').tap();
+    await expect(page.locator('[data-steer=tilt]')).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => window.__NIGHTLINE__.seed(11));
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await waitState(page, 'DRIVING');
+    const steer = (roll: number): Promise<number> => page.evaluate(async (r) => {
+      (window as unknown as { roll: number }).roll = r;
+      await new Promise((done) => setTimeout(done, 500));
+      return window.__NIGHTLINE__.engine.drive.steer;
+    }, roll);
+    expect(Math.abs(await steer(6))).toBeLessThan(0.02);
+    expect(await steer(26)).toBeGreaterThan(0.3);
+    expect(await steer(-14)).toBeLessThan(-0.3);
+  });
   test('thumb slide steers, and the pedals work with a second finger', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => window.__NIGHTLINE__.seed(11));

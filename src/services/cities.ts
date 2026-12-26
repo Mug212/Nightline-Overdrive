@@ -22,6 +22,13 @@ Shillong,IN,25.58,91.89,Asia/Kolkata|Imphal,IN,24.82,93.94,Asia/Kolkata|Kolhapur
 Vijayawada,IN,16.51,80.65,Asia/Kolkata|Tirupati,IN,13.63,79.42,Asia/Kolkata|Warangal,IN,17.97,79.59,Asia/Kolkata|Mangaluru,IN,12.91,74.86,Asia/Kolkata
 Hubballi,IN,15.36,75.12,Asia/Kolkata|Madurai,IN,9.93,78.12,Asia/Kolkata|Tiruchirappalli,IN,10.79,78.7,Asia/Kolkata|Puducherry,IN,11.94,79.81,Asia/Kolkata
 Thiruvananthapuram,IN,8.52,76.94,Asia/Kolkata|Kozhikode,IN,11.26,75.78,Asia/Kolkata
+Gulmarg,IN,34.05,74.38,Asia/Kolkata|Sonamarg,IN,34.3,75.29,Asia/Kolkata|Pahalgam,IN,34.01,75.32,Asia/Kolkata|Anantnag,IN,33.73,75.15,Asia/Kolkata
+Baramulla,IN,34.2,74.34,Asia/Kolkata|Ganderbal,IN,34.23,74.78,Asia/Kolkata|Kupwara,IN,34.53,74.26,Asia/Kolkata|Qazigund,IN,33.59,75.16,Asia/Kolkata
+Banihal,IN,33.44,75.19,Asia/Kolkata|Drass,IN,34.43,75.76,Asia/Kolkata|Kargil,IN,34.56,76.13,Asia/Kolkata|Udhampur,IN,32.92,75.13,Asia/Kolkata
+Katra,IN,32.99,74.93,Asia/Kolkata|Manali,IN,32.24,77.19,Asia/Kolkata|Kullu,IN,31.96,77.11,Asia/Kolkata|Dharamshala,IN,32.22,76.32,Asia/Kolkata
+Mandi,IN,31.71,76.93,Asia/Kolkata|Keylong,IN,32.57,77.03,Asia/Kolkata|Nainital,IN,29.38,79.46,Asia/Kolkata|Mussoorie,IN,30.46,78.07,Asia/Kolkata
+Rishikesh,IN,30.09,78.27,Asia/Kolkata|Haridwar,IN,29.95,78.16,Asia/Kolkata|Joshimath,IN,30.55,79.57,Asia/Kolkata|Gangtok,IN,27.33,88.61,Asia/Kolkata
+Darjeeling,IN,27.04,88.26,Asia/Kolkata|Tawang,IN,27.59,91.86,Asia/Kolkata
 Karachi,PK,24.86,67.0,Asia/Karachi|Lahore,PK,31.55,74.34,Asia/Karachi|Islamabad,PK,33.68,73.05,Asia/Karachi|Dhaka,BD,23.81,90.41,Asia/Dhaka
 Chittagong,BD,22.36,91.78,Asia/Dhaka|Colombo,LK,6.93,79.85,Asia/Colombo|Kathmandu,NP,27.72,85.32,Asia/Kathmandu|Thimphu,BT,27.47,89.64,Asia/Thimphu
 Male,MV,4.18,73.51,Indian/Maldives|Kabul,AF,34.56,69.21,Asia/Kabul|Tehran,IR,35.69,51.39,Asia/Tehran|Baghdad,IQ,33.32,44.37,Asia/Baghdad
