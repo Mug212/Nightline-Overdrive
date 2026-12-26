@@ -2,6 +2,7 @@ import { type Material, MeshDepthMaterial, Vector4 } from 'three';
 import { BEND } from '../config/road';
 import { ambient, LIGHT_COAT, LIGHT_MAIN, LIGHT_PARS, LIGHT_VERTEX, lightVertexPars } from './light';
 import { OUT_PARS, output } from './output';
+import { pictures } from './pictures';
 import { mirrored, WORLD_PARS, world } from './uniforms';
 
 /**
@@ -106,7 +107,7 @@ const UNUSED = /#include <(iridescence_fragment|envmap_physical_pars_fragment|li
 /** Makes a built-in material follow the road and share the world's light and haze. */
 export const bendable = <T extends Material>(mat: T, patch: ShaderPatch = { key: '' }): T => {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, bendUniforms, world, mirrored, output, ambient);
+    Object.assign(sh.uniforms, bendUniforms, world, mirrored, output, ambient, pictures);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${BEND_PARS}\nvarying highp vec3 vNlP;\nuniform float uFlip;\n${lightVertexPars((sh as { envMapMaxLod?: number }).envMapMaxLod ?? 5)}\n${patch.vertexPars ?? ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>\n${patch.vertexColor ?? ''}`)
@@ -159,7 +160,7 @@ export const bendable = <T extends Material>(mat: T, patch: ShaderPatch = { key:
 export const bendDepth = (key = '', vertexPars = '', vertexMain = '', fragmentPars = '', cut = ''): MeshDepthMaterial => {
   const mat = new MeshDepthMaterial();
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, bendUniforms);
+    Object.assign(sh.uniforms, bendUniforms, pictures);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${BEND_PARS}\nvarying highp vec3 vNlP;\n${vertexPars}`)
       .replace('#include <project_vertex>', `${vertexMain}\n${PROJECT}`);

@@ -1,15 +1,17 @@
 import {
   BackSide, BoxGeometry, DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget, Color,
 } from 'three';
+import type { Land } from '../config/places';
 import type { Atmosphere } from './Atmosphere';
+import { pictures } from './pictures';
 import { OUT_PARS, output } from './output';
 import { DRAW, world } from './uniforms';
 
 const FRAG = /* glsl */ `
   ${OUT_PARS}
   uniform vec3 uTop, uLow, uGlow, uSun, uSunCol;
-  uniform float uNight, uFlash, uCloud, uTime, uHeading, uMoon, uFlip, uSkyline, uHaze;
-  uniform sampler2D uNoise;
+  uniform float uNight, uFlash, uCloud, uTime, uHeading, uMoon, uFlip, uSkyline, uHaze, uRange, uWhite;
+  uniform sampler2D uNoise, uPeaks;
   varying vec3 vDir;
   float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vn(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r; }
@@ -92,6 +94,28 @@ const FRAG = /* glsl */ `
       vec4 near = skyline(az, d.y + 0.004, 250.0, 0.055, 47.0, haze * mix(0.42, 0.34, uNight));
       col = mix(col, mix(near.rgb, haze, clamp(0.12 + uHaze, 0.0, 1.0)), near.a);
     }
+    if (uRange > 0.5 && d.y < 0.40 && d.y > -0.014) {
+      // A real range, lit here: the picture only says which way each slope faces and what it is made of.
+      float az = atan(q.x, -q.z);
+      vec4 m = textureLod(uPeaks, vec2(az * 0.3183099, (asin(d.y) * 57.29578 + 0.8) / 24.0), 0.0);
+      float there = smoothstep(0.10, 0.24, m.a);
+      if (there > 0.0) {
+        vec3 out_ = vec3(sin(az), 0.0, -cos(az)), across = vec3(cos(az), 0.0, sin(az));
+        vec3 sq = vec3(uSun.x * c - uSun.z * s, uSun.y, uSun.x * s + uSun.z * c);
+        vec2 n = vec2(m.r * 2.0 - 1.0, m.g);
+        vec3 nn = normalize(across * n.x + vec3(0.0, n.y, 0.0) - out_ * sqrt(max(1.0 - dot(n, n), 0.0)));
+        float grain = vn(vec2(az * 190.0, d.y * 260.0)) * 0.6 + vn(vec2(az * 520.0, d.y * 700.0)) * 0.4;
+        float white = clamp(max(m.b * 2.0 - 1.0, 0.0) + uWhite * (0.35 + 0.5 * m.g), 0.0, 1.0);
+        vec3 stone = mix(vec3(0.030, 0.052, 0.024), vec3(0.150, 0.130, 0.112), smoothstep(0.1, 0.9, m.b * 2.0 + (grain - 0.5) * 0.5)) * (0.55 + 0.9 * grain);
+        vec3 body = mix(stone, vec3(0.74, 0.80, 0.90), smoothstep(0.15, 0.55, white + (grain - 0.5) * 0.25));
+        float nl = max(dot(nn, sq), 0.0);
+        vec3 light = mix(uTop, uLow, 0.45) * (0.75 + 0.35 * m.g) + uSunCol * day * nl * (0.15 + 0.85 * clear) * 0.62 + uNight * clear * vec3(0.018, 0.024, 0.036) * max(nn.y, 0.0);
+        vec3 haze = mix(uLow, uTop, 0.12) + uGlow * pow(sd, 6.0) * 0.5;
+        // Cloud hangs on the summits when the sky is closed.
+        float veil = clamp((1.0 - smoothstep(0.28, 1.0, m.a)) * 0.36 + uHaze * 0.75 + smoothstep(0.55, 1.0, uCloud) * smoothstep(0.08, 0.24, d.y + (n.y - 0.5) * 0.02) * 0.8, 0.0, 1.0);
+        col = mix(col, mix(body * light, haze, veil), there);
+      }
+    }
     // The horizon sinks into the same haze the road fades to.
     col = mix(col, uLow * mix(0.94, 0.85, uNight) + uGlow * pow(sd, 6.0), smoothstep(0.05 + uHaze * 0.35, -0.01, d.y));
     gl_FragColor = vec4(nlOut(col), 1.0);
@@ -114,7 +138,7 @@ export class Sky {
       ...output,
       uTop: { value: air.top }, uLow: { value: air.low }, uGlow: { value: air.glow }, uSun: { value: air.sunDir }, uSunCol: { value: air.sunCol },
       uNight: { value: 1 }, uFlash: world.uFlash, uNoise: world.uNoise, uCloud: { value: 1 }, uTime: world.uTime, uHeading: { value: 0 }, uMoon: { value: 0.3 },
-      uFlip: world.uFlip, uSkyline: { value: 1 }, uHaze: { value: 0 }, uRes: { value: new Vector2() },
+      uFlip: world.uFlip, uSkyline: { value: 1 }, uRange: { value: 0 }, uWhite: { value: 0 }, uPeaks: pictures.uPeaks, uHaze: { value: 0 }, uRes: { value: new Vector2() },
     };
     const vertexShader = /* glsl */ `
       varying vec3 vDir;
@@ -133,7 +157,7 @@ export class Sky {
 
     this.pmrem = new PMREMGenerator(gl);
     const envMat = new ShaderMaterial({
-      uniforms: { ...this.uniforms, uSkyline: { value: 0 }, uFlip: { value: 1 } },
+      uniforms: { ...this.uniforms, uSkyline: { value: 0 }, uRange: { value: 0 }, uFlip: { value: 1 } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: FRAG, side: BackSide, depthWrite: false,
     });
@@ -162,6 +186,13 @@ export class Sky {
     gl.compile(this.envScene, new PerspectiveCamera());
   }
 
+  /** What stands on the horizon: the towers of a city, or the snow peaks of the Himalaya. */
+  setLand(land: Land): void {
+    const hills = land === 'himalaya';
+    this.uniforms.uRange.value = hills ? 1 : 0;
+    this.uniforms.uSkyline.value = hills ? 0 : 1;
+  }
+
   setHeading(h: number): void {
     this.uniforms.uHeading.value = h;
   }
@@ -169,6 +200,7 @@ export class Sky {
   update(): void {
     this.uniforms.uNight.value = this.air.night;
     this.uniforms.uCloud.value = this.air.look.cloud;
+    this.uniforms.uWhite.value = this.air.look.snow;
     this.uniforms.uMoon.value = this.air.moonPhase;
     this.uniforms.uHaze.value = Math.min(1, world.uFogD.value * 95);
   }

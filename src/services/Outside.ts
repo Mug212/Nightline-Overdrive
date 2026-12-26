@@ -86,7 +86,7 @@ export class Outside {
   }
 
   land(): Land {
-    return landFor(this.sync.place.country);
+    return landFor(this.sync.place.country, this.sync.place);
   }
 
   region(): Region {

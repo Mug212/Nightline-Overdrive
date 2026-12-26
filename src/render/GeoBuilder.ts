@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { type Plant, PLANTS } from './foliage';
 
 export type V3 = [number, number, number];
 
@@ -7,6 +8,8 @@ export const FAC = {
   PLAIN: 0, OFFICE: 1, FLATS: 2, SHED: 3, SIGN: 4, SHOP: 5, LEAF: 6, TOWER: 7, BEACON: 8, GROUND: 9, WATER: 10, METAL: 11, LAMP: 12, CONCRETE: 13,
   /** Lit by day too, a flashing lamp, and the panels on a tunnel wall. */
   TUBE: 14, FLASH: 15, TILE: 16,
+  /** Cliffs, dry stone walls, and open country: grass where the parameter is 0, bare earth where it is 1. */
+  ROCK: 17, STONES: 18, TURF: 19,
 } as const;
 
 /** idx lists the corners of each triangle. Every face has corners of its own, so there is nothing to merge later. */
@@ -15,8 +18,8 @@ const layer = (): Layer => ({ pos: [], nor: [], col: [], fac: [], idx: [] });
 
 export interface Shape { near: BufferGeometry; far: BufferGeometry; leaves: BufferGeometry | null }
 
-/** What the leaf style draws: a solid clump, a card cut into leaves, or a skirt of needles. */
-export const LEAF = { CLUMP: 0, CARD: 1, NEEDLE: 2 } as const;
+/** What the leaf style draws: a solid clump, a palm leaf, or a plant from the picture. FLIP and PAINT are added to PLANT. */
+export const LEAF = { CLUMP: 0, NEEDLE: 2, PLANT: 3, FLIP: 1, PAINT: 0.5 } as const;
 
 /** Collects flat-shaded solids into one geometry, so a whole chunk is a single draw call. */
 export class GeoBuilder {
@@ -27,6 +30,8 @@ export class GeoBuilder {
   /** Leaves have holes, which costs the card its best shortcut, so they get their own cheap material. */
   private green = layer();
   private at = this.main;
+  /** Plants wait here until all are known, because the nearest must be drawn first. */
+  private stand: { z: number; put: () => void }[] = [];
   private c = new Color();
   /** Style and parameter for the next faces. */
   private style: number = FAC.PLAIN;
@@ -156,26 +161,47 @@ export class GeoBuilder {
   }
 
   /**
-   * A square of foliage on the outside of a crown, facing out. The shader cuts it into leaves. It is
-   * lit as part of the round crown, not as a flat card.
+   * A plant from the picture, standing at a spot. All four corners start on its axis: the shader moves
+   * them out across the line of sight, so the card always faces the eye, or the sun in the shadow map.
    */
-  card(o: V3, dir: V3, r: number, size: number, turn: number, color: string, squash = 1): this {
-    const c: V3 = [o[0] + dir[0] * r, o[1] + dir[1] * r * squash, o[2] + dir[2] * r];
-    // Two axes across the card, turned by a random angle.
-    const flat = Math.hypot(dir[0], dir[2]) || 1e-3;
-    const e: V3 = [dir[2] / flat, 0, -dir[0] / flat];
-    const f: V3 = [dir[1] * e[2], dir[2] * e[0] - dir[0] * e[2], -dir[1] * e[0]];
-    const cs = Math.cos(turn) * size, sn = Math.sin(turn) * size;
-    this.c.set(color);
-    const corner = (i: number, j: number): void => {
-      const a = i * cs - j * sn, b = i * sn + j * cs;
-      const p: V3 = [c[0] + e[0] * a + f[0] * b, c[1] + e[1] * a + f[1] * b, c[2] + e[2] * a + f[2] * b];
-      const n: V3 = [p[0] - o[0], p[1] - o[1] + r * 0.35, p[2] - o[2]];
-      const l = Math.hypot(...n) || 1;
-      this.vertex(p, [n[0] / l, n[1] / l, n[2] / l], 0.62 + 0.38 * Math.max(-1, Math.min(1, (p[1] - o[1]) / r)), i, j);
-    };
+  plant(kind: Plant, x: number, y: number, z: number, h: number, tint: string, flip = false, paint = false): this {
+    this.stand.push({ z, put: () => this.put(kind, x, y, z, h, tint, flip, paint) });
+    return this;
+  }
+
+  private put(kind: Plant, x: number, y: number, z: number, h: number, tint: string, flip: boolean, paint: boolean): void {
+    const p = PLANTS[kind], [u0, v0, u1, v1] = p.uv, half = (p.w / p.h) * h * 0.5;
+    this.c.set(tint);
+    this.style = FAC.LEAF;
+    this.param = LEAF.PLANT + (flip ? LEAF.FLIP : 0) + (paint ? LEAF.PAINT : 0);
     this.face();
-    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) corner(i, j);
+    for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const) {
+      // How far out a corner goes hides in the slope of its normal, which nothing else needs.
+      const k = (i * half) / 10, l = Math.hypot(k, 1), o = this.green;
+      o.pos.push(x, y + j * h, z);
+      o.nor.push(k / l, 0, 1 / l);
+      o.col.push(this.c.r, this.c.g, this.c.b);
+      o.fac.push((i > 0) !== flip ? u1 : u0, j ? v1 : v0, j * h, this.param);
+    }
+  }
+
+  /** A curved piece of ground or rock over a grid of points, smooth from one square to the next. */
+  sheet(nu: number, nv: number, at: (i: number, j: number) => V3, look: (p: V3, n: V3) => { color: string; param: number }, uv: (p: V3) => [number, number]): this {
+    const o = this.to, first = o.pos.length / 3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1);
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+      const n: V3 = [x / l, y / l, z / l];
+      const { color, param } = look(p, n);
+      this.c.set(color);
+      this.param = param;
+      this.vertex(p, n, 1, ...uv(p));
+      if (i < nu && j < nv) {
+        const k = first + j * (nu + 1) + i;
+        o.idx.push(k, k + 1, k + nu + 2, k, k + nu + 2, k + nu + 1);
+      }
+    }
     return this;
   }
 
@@ -199,25 +225,9 @@ export class GeoBuilder {
     return this;
   }
 
-  /** One hanging ring of branches. Dark where the ring above covers it. */
-  skirt(x: number, z: number, y0: number, y1: number, r: number, color: string, seg = 7): this {
-    this.c.set(color);
-    const at = (i: number, low: boolean): [V3, V3] => {
-      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = low ? r : r * 0.1;
-      return [[x + c * k, low ? y0 : y1, z + s * k], [c * 0.8, 0.6, s * 0.8]];
-    };
-    for (let i = 0; i < seg; i++) {
-      this.face();
-      for (const [k, low] of [[i, true], [i, false], [i + 1, false], [i + 1, true]] as const) {
-        const [p, n] = at(k, low);
-        this.vertex(p, n, low ? 1 : 0.42, k, low ? 1 : 0);
-      }
-    }
-    return this;
-  }
-
   /** near has everything. far shares its buffers and stops before the small things. */
   build(): Shape {
+    for (const s of this.stand.sort((a, b) => b.z - a.z)) s.put();
     const make = (layers: Layer[], n: number): BufferGeometry[] => {
       const count = layers.reduce((sum, l) => sum + l.pos.length / 3, 0);
       const attributes = ([['position', 'pos', 3], ['normal', 'nor', 3], ['color', 'col', 3], ['aFac', 'fac', 4]] as const).map(([name, key, size]) => {

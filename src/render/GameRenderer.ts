@@ -122,6 +122,7 @@ export class GameRenderer {
     world.uAtlas.value = this.signs.texture;
     this.road = new RoadMesh();
     this.world = new World(7, land);
+    this.sky.setLand(land);
     this.events = new Events(this.world.material, this.world.depth);
     const sh = this.sun.shadow;
     Object.assign(sh.camera, { left: -26, right: 26, top: 78, bottom: -20, near: 1, far: 260 });
@@ -158,7 +159,9 @@ export class GameRenderer {
       this.cars.setRegion(region);
       this.fresh = true;
     }
-    if (this.world.setLand(land)) this.fresh = this.moved = true;
+    if (!this.world.setLand(land)) return;
+    this.sky.setLand(land);
+    this.fresh = this.moved = true;
   }
 
   buildFleet(): void {

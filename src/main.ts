@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { CONFIG } from './config/config';
 import { landFor } from './config/places';
+import { loadPictures } from './render/pictures';
 import { GameEngine } from './core/GameEngine';
 import { GameRenderer, NoWebGL2Error } from './render/GameRenderer';
 import { errorLog } from './safety/ErrorLog';
@@ -58,13 +59,15 @@ const main = async (): Promise<void> => {
   };
   setTimeout(openLate, CONFIG.bootWatchdogMs);
 
+  // Fetched while the shapes are built. The first real frame waits for them, but not for ever.
+  const pictures = loadPictures();
   let renderer!: GameRenderer;
   await stage(t('bootGpu'), 0.2, () => {
     renderer = new GameRenderer(document.getElementById('view') as HTMLCanvasElement);
   });
   // The country is known before any answer from the network: the last one, or the one of the time zone.
-  const { country } = store.data.where.place ?? cityForZone(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date().getTimezoneOffset());
-  await stage(t('bootRoad'), 0.45, () => renderer.buildRoad(landFor(country)));
+  const place = store.data.where.place ?? cityForZone(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date().getTimezoneOffset());
+  await stage(t('bootRoad'), 0.45, () => renderer.buildRoad(landFor(place.country, place)));
   await stage(t('bootFleet'), 0.7, () => renderer.buildFleet());
   const game = (engine = new GameEngine(renderer, store, document.getElementById('ui')!));
   game.configureQuality();
@@ -77,6 +80,7 @@ const main = async (): Promise<void> => {
   // The time may have run out while there was nothing to open yet.
   if (late) openLate();
   await stage(t('bootShaders'), 0.92, async () => {
+    for (const name of await pictures) errorLog.add('warn', `picture missing: ${name}`);
     const refused = await renderer.warmUp(game.sim, () => !game.busy);
     for (const bad of refused) errorLog.add('error', `shader refused: ${bad}`);
     game.warm();

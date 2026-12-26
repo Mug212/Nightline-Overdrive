@@ -6,43 +6,42 @@ import { MIRROR_PARS } from './uniforms';
 const f = (n: number): string => n.toFixed(1);
 const is = (n: number): string => `(st > ${f(n - 0.5)} && st < ${f(n + 0.5)})`;
 
-/** How far a point is outside the nearest leaf of a scattered layer. The second number tells the leaves apart. */
+/** Moves the corners of a plant out from its axis. The shape of the ground it stands on is never touched. */
+const PLANT_PARS = 'attribute vec4 aFac; varying vec4 vFac; varying vec3 vFacN;';
+const isPlant = `(aFac.w > ${f(LEAF.PLANT - 0.5)})`;
+
 const LEAF_PARS = /* glsl */ `
-  float lcHash(vec2 p) {
-    vec3 q = fract(p.xyx * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
-  vec2 lcLeaf(vec2 uv) {
-    vec2 c = floor(uv);
-    float a = lcHash(c), b = lcHash(c + 17.3);
-    vec2 q = fract(uv) - 0.5 + (vec2(a, b) - 0.5) * 0.3;
-    float s = sin(a * 6.2832), k = cos(a * 6.2832);
-    q = vec2(k * q.x - s * q.y, s * q.x + k * q.y);
-    return vec2(length(vec2(q.x * 1.9, q.y)) - 0.5, b);
+  uniform sampler2D uTrees;
+  // Which level of the picture a pixel needs. Taken by hand, because it also says how thin the leaves have become.
+  float lcLod(vec2 uv) {
+    vec2 a = dFdx(uv) * vec2(2048.0, 1024.0), b = dFdy(uv) * vec2(2048.0, 1024.0);
+    return clamp(0.5 * log2(max(max(dot(a, a), dot(b, b)), 0.0001)) - 0.4, 0.0, 4.5);
+  }`;
+/** Cuts a palm leaf into fingers, and a plant out of its card. */
+const leafCut = /* glsl */ `
+  float lk = vFac.w;
+  float lod = lcLod(vFac.xy);
+  vec4 leaf = vec4(1.0);
+  if (lk > ${f(LEAF.PLANT - 0.5)}) {
+    leaf = textureLod(uTrees, vFac.xy, lod);
+    // Small pictures of thin leaves fade away. Counting them double keeps the crown as full as it is up close.
+    if (leaf.a * (1.0 + lod * 0.30) < 0.44) discard;
+  } else if (lk >= ${f(LEAF.NEEDLE)}) {
+    float comb = abs(fract(vFac.x * 1.5 + lk * 7.0) - 0.5) * 2.0;
+    float twig = abs(fract(vFac.x * 5.5 + vFac.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
+    if (vFac.y > 0.60 + 0.24 * comb + 0.16 * twig) discard;
   }`;
 
-/**
- * Cuts a square card into a cluster of leaves, or the lower edge of a skirt into branches.
- * grid is the number of leaves across: many up close, few far away, where small ones would only flicker.
- */
-const leafCut = (uv: string, kind: string, grid: string): string => /* glsl */ `
-  float lk = ${kind};
-  float leafTone = 0.5;
-  if (lk >= ${f(LEAF.NEEDLE)}) {
-    float comb = abs(fract(${uv}.x * 1.5 + lk * 7.0) - 0.5) * 2.0;
-    float twig = abs(fract(${uv}.x * 5.5 + ${uv}.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
-    if (${uv}.y > 0.60 + 0.24 * comb + 0.16 * twig) discard;
-  } else if (lk >= ${f(LEAF.CARD)}) {
-    // Two layers, so the gaps in one are mostly filled by the other.
-    vec2 la = lcLeaf(${uv} * ${grid} + lk * 31.0), lb = lcLeaf(${uv}.yx * ${grid} * 0.83 + lk * 57.0);
-    leafTone = la.x < 0.0 ? 0.35 + 0.65 * la.y : 0.5 * lb.y;
-    if (min(la.x, lb.x) > 0.0 || length(${uv}) > 0.80 + 0.2 * lb.y) discard;
-  }`;
-
-/** Shadow version: leaves throw the shadow of leaves, not of squares. */
+/** Shadow version: leaves throw the shadow of leaves, not of cards. */
 export const leafDepth = (): MeshDepthMaterial =>
-  bendDepth('leaf', 'attribute vec4 aFac; varying vec4 vFac;', 'vFac = aFac;', `varying vec4 vFac; ${LEAF_PARS}`, leafCut('vFac.xy', 'vFac.w', '3.4'));
+  bendDepth('leaf', 'attribute vec4 aFac; varying vec4 vFac;', /* glsl */ `
+    vFac = aFac;
+    if (${isPlant}) {
+      float across = normal.x / normal.z * 10.0;
+      transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * across;
+      // Back from the light by half the crown, so no tree lies in its own shadow. Its foot stays put.
+      transformed -= vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * min(abs(across), aFac.z * 0.5) * 0.8;
+    }`, `varying vec4 vFac; ${LEAF_PARS}`, leafCut);
 
 /**
  * One material draws the whole roadside. The face style picks what the fragment becomes: a curtain
@@ -59,6 +58,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
       varying vec4 vFac;
       varying vec3 vFacN;
       uniform sampler2D uAtlas;
+      uniform sampler2D uRock, uStones, uTurf, uSoil;
       vec3 wGlow;
       float wSnowTop, wPud, wDamp;
       ${MIRROR_PARS}
@@ -123,6 +123,8 @@ export const worldMaterial = (): MeshStandardMaterial => {
       float seed = vFac.w;
       float dist = length(vNlP - cameraPosition);
       highp float along = uS - vNlP.z, slow = uSlow - vNlP.z;
+      // The ground of open country is measured across the whole world, not along one face.
+      if (${is(FAC.TURF)}) uv = vec2(vNlP.x, along) * 0.25;
       // Taken here, because a rate of change inside a branch forces the card to run every branch.
       vec2 uvx = dFdx(uv), uvy = dFdy(uv);
       vec2 fw = max(abs(uvx) + abs(uvy), vec2(0.0001));
@@ -130,7 +132,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
       vec3 axis = abs(vFacN.x) > 0.5 ? vec3(0.0, 0.0, -sign(vFacN.x)) : vec3(sign(vFacN.z), 0.0, 0.0);
       vec3 dir = normalize(vec3(vNlP.x, vNlP.y * uFlip, vNlP.z) - vec3(cameraPosition.x, cameraPosition.y * uFlip, cameraPosition.z));
       vec3 local = vec3(dot(dir, axis), dir.y, max(-dot(dir, vFacN), 0.02));
-      wSnowTop = uSnow * step(nlDeep(vNlP), 0.0) * smoothstep(0.55, 0.9, vFacN.y) * step(st, 11.5) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
+      wSnowTop = uSnow * step(nlDeep(vNlP), 0.0) * smoothstep(0.55, 0.9, vFacN.y) * (st < 11.5 || st > 16.5 ? 1.0 : 0.0) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
       if (${is(FAC.OFFICE)} || ${is(FAC.FLATS)} || ${is(FAC.TOWER)}) {
         vec2 cell = ${is(FAC.OFFICE)} ? vec2(3.0, 3.7) : (${is(FAC.TOWER)} ? vec2(1.7, 3.9) : vec2(3.6, 3.15));
         vec4 win = ${is(FAC.OFFICE)} ? vec4(0.05, 0.95, 0.24, 0.90) : (${is(FAC.TOWER)} ? vec4(0.03, 0.97, 0.05, 0.96) : vec4(0.26, 0.74, 0.27, 0.80));
@@ -180,10 +182,10 @@ export const worldMaterial = (): MeshStandardMaterial => {
         metalnessFactor = glass * 0.88;
         wGlow += inside * glass * reveal * mix(lit, rate, blur) * uNight * 1.15;
       } else if (${is(FAC.SHED)}) {
-        // The seed also says what the steel is: 0 a factory wall, 2 a freight container, 4 a roller door, 6 welded plates.
+        // The seed also says what the steel is: 0 a factory wall, 2 a freight container, 4 a roller door, 6 welded plates, 8 a tin roof.
         float sort = floor(seed * 0.5), sd = seed - sort * 2.0;
         float fade = exp(-dist * 0.022);
-        float bays = sort < 0.5 ? 2.6 : sort < 1.5 ? 3.6 : 0.0;
+        float bays = sort < 0.5 ? 2.6 : sort < 1.5 ? 3.6 : sort > 3.5 ? 3.1 : 0.0;
         float rib = smoothstep(0.30, 0.55, abs(fract(uv.x * bays) - 0.5) * 2.0);
         // Rust and soot run down from the top edge in thin streaks.
         float run = nlNoise(vec2(uv.x * 2.3, uv.y * 0.10) + sd * 70.0) * 0.55 + nlNoise(vec2(uv.x * 7.0, uv.y * 0.22) + sd * 30.0) * 0.45;
@@ -235,6 +237,12 @@ export const worldMaterial = (): MeshStandardMaterial => {
         } else if (sort < 2.5) {
           diffuseColor.rgb *= 0.70 + 0.45 * abs(fract(uv.y * 5.5) - 0.5) * 2.0;
           diffuseColor.rgb = mix(diffuseColor.rgb, rust, stain * 0.3);
+        } else if (sort > 3.5) {
+          // Old paint has no shine left.
+          diffuseColor.rgb = mix(diffuseColor.rgb, rust * 1.6, stain * 0.5);
+          diffuseColor.rgb *= 1.0 - 0.3 * fade * step(0.985, fract(uv.y / 2.4));
+          roughnessFactor = 0.88;
+          metalnessFactor = 0.0;
         } else {
           // Weld lines, and streaks under the rim.
           float weld = max(step(0.985, fract(uv.y / 2.2)), step(0.994, fract(uv.x / 2.9 + 0.5 * floor(uv.y / 2.2))));
@@ -310,7 +318,11 @@ export const worldMaterial = (): MeshStandardMaterial => {
       } else if (${is(FAC.WATER)}) {
         roughnessFactor = 0.16;
         metalnessFactor = 0.75;
-        diffuseColor.rgb = vec3(0.10, 0.14, 0.18);
+        // seed 0 is still, 1 a mountain river: green, and white where it breaks.
+        float run = seed * smoothstep(0.60, 0.80, nlNoise(vec2(vNlP.x * 0.55, along * 0.2133333 + uTime * 0.9)) * 0.55 + nlNoise(vec2(vNlP.x * 2.1, along * 0.64 + uTime * 2.6)) * 0.45);
+        metalnessFactor *= 1.0 - 0.85 * seed;
+        diffuseColor.rgb = mix(mix(vec3(0.10, 0.14, 0.18), diffuseColor.rgb * 0.8, seed), vec3(0.72, 0.80, 0.80), run);
+        roughnessFactor = mix(roughnessFactor, 0.7, run);
       } else if (${is(FAC.METAL)}) {
         roughnessFactor = 0.5;
         metalnessFactor = 0.7;
@@ -331,6 +343,31 @@ export const worldMaterial = (): MeshStandardMaterial => {
       } else if (${is(FAC.FLASH)}) {
         // Drivers must see these by day as well.
         wGlow += diffuseColor.rgb * mix(9.0, 6.0, uNight) * (0.04 + 0.96 * step(fract(uTime * 1.15 - seed), 0.42));
+      } else if (${is(FAC.TURF)}) {
+        // Grass and bare earth, each at two sizes, so that neither shows its repeat.
+        vec2 wide = vec2(vNlP.x, along) * 0.04;
+        float patches = nlNoise(vec2(vNlP.x * 0.21, along * 0.2133333)) * 0.6 + nlNoise(vec2(vNlP.x * 0.9, along * 0.8533333)) * 0.4;
+        vec3 grass = textureGrad(uTurf, uv, uvx, uvy).rgb, earth = textureGrad(uSoil, uv, uvx, uvy).rgb;
+        float bulk = dot(textureGrad(uTurf, wide.yx, uvx.yx * 0.16, uvy.yx * 0.16).rgb, vec3(1.4));
+        // Tufts reach into the bare spots.
+        float bare = smoothstep(0.42, 0.58, seed + (patches - 0.5) * 0.9 * (1.0 - abs(seed * 2.0 - 1.0)) - (grass.g - 0.25) * 0.5);
+        diffuseColor.rgb = mix(mix(vec3(dot(grass, vec3(0.35, 0.5, 0.15))), grass, 0.62) * diffuseColor.rgb * vec3(2.5, 2.45, 2.7), earth * mix(vec3(0.42), diffuseColor.rgb, 0.6) * 2.5, bare) * (0.55 + 0.75 * bulk) * (0.8 + 0.4 * patches);
+        diffuseColor.rgb *= mix(1.0, 0.62, uWet);
+        roughnessFactor = 0.96;
+      } else if (${is(FAC.ROCK)}) {
+        vec2 q = uv * 0.125;
+        vec3 c = textureGrad(uRock, q, uvx * 0.125, uvy * 0.125).rgb;
+        float big = nlNoise(uv * vec2(0.12, 0.17) + 3.0) * 0.6 + nlNoise(uv * 0.55) * 0.4;
+        diffuseColor.rgb *= c * 3.0 * (0.62 + 0.76 * big);
+        // Moss and grass hold on to the ledges.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.135, 0.045) * (0.5 + 2.2 * c.g), smoothstep(0.30, 0.62, vFacN.y + (big - 0.5) * 0.7) * (1.0 - uSnow));
+        diffuseColor.rgb *= mix(1.0, 0.58, uWet);
+        roughnessFactor = mix(0.92, 0.42, uWet);
+      } else if (${is(FAC.STONES)}) {
+        diffuseColor.rgb *= textureGrad(uStones, uv * 0.4, uvx * 0.4, uvy * 0.4).rgb * 3.1 * (0.7 + 0.5 * nlNoise(uv * vec2(0.4, 0.8)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.10, 0.04), 0.55 * smoothstep(0.55, 0.85, nlNoise(uv * vec2(0.6, 1.3) + 9.0)));
+        diffuseColor.rgb *= mix(1.0, 0.6, uWet);
+        roughnessFactor = mix(0.95, 0.5, uWet);
       } else if (${is(FAC.TILE)}) {
         vec2 q = uv / vec2(1.25, 0.82), qf = abs(fract(q) - 0.5), qw = fw / vec2(1.25, 0.82);
         float joint = max(smoothstep(0.485 - qw.x, 0.5, qf.x), smoothstep(0.475 - qw.y, 0.5, qf.y)) * exp(-dist * 0.03);
@@ -367,34 +404,62 @@ export const leafMaterial = (): MeshStandardMaterial => {
     key: 'leaf',
     lamps: 'wall',
     flat: true,
-    vertexPars: 'attribute vec4 aFac; varying vec4 vFac; varying vec3 vFacN;',
+    vertexPars: `${PLANT_PARS} uniform float uTime;`,
     vertexColor: 'vFac = aFac; vFacN = normal;',
-    fragmentPars: `varying vec4 vFac; varying vec3 vFacN; ${LEAF_PARS}`,
+    vertexMove: /* glsl */ `
+      if (${isPlant}) {
+        // Out from the axis, square to the line of sight, and a little to and fro in the wind.
+        float sway = sin(uTime * 1.7 + position.x * 0.7 + position.z * 0.3) * 0.012 * aFac.z * step(3.0, aFac.z);
+        transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * (normal.x / normal.z * 10.0 + sway);
+        transformedNormal = (viewMatrix * vec4(viewMatrix[0][2] * 0.6, 0.6 * uFlip, viewMatrix[2][2] * 0.6, 0.0)).xyz;
+      }`,
+    fragmentPars: `varying vec4 vFac; varying vec3 vFacN; uniform sampler2D uShape; ${LEAF_PARS}`,
     surface: /* glsl */ `
-      vec2 uv = vFac.xy;
-      float seed = vFac.w;
       float dist = length(vNlP - cameraPosition);
-      float grid = dist < 18.0 ? 5.6 : dist < 45.0 ? 3.2 : 1.8;
-      ${leafCut('uv', 'seed', 'grid')}
-      float n;
-      if (lk >= ${f(LEAF.NEEDLE)}) {
-        // Branches run down and out, with darker gaps between them.
-        n = 0.35 + 0.65 * abs(fract(uv.x * 5.5 + uv.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
-        n *= 0.7 + 0.6 * nlNoise(vec2(uv.x * 9.0, uv.y * 14.0) + lk * 20.0);
-      } else if (lk >= ${f(LEAF.CARD)}) {
-        n = mix(0.25 + 1.0 * leafTone, 0.75, smoothstep(30.0, 110.0, dist));
+      ${leafCut}
+      bool plant = lk > ${f(LEAF.PLANT - 0.5)};
+      vec3 facing = vec3(0.0, 0.5, 1.0);
+      float up = vFacN.y;
+      if (plant) {
+        vec3 k = textureLod(uShape, vFac.xy, max(lod - 1.0, 0.0)).rgb;
+        float kind = lk - ${f(LEAF.PLANT)};
+        facing = vec3((k.r * 2.0 - 1.0) * (kind >= 0.99 ? -1.0 : 1.0), k.g * 2.0 - 1.0, k.b);
+        up = facing.y;
+        // Dark needles take in more light than a flat picture of them does.
+        diffuseColor.rgb *= leaf.rgb * mix(1.55, 0.95, smoothstep(0.02, 0.16, leaf.g));
+        // Lime and red earth on the foot of the trunk.
+        if (fract(kind) > 0.4 && vFac.z < 1.5) diffuseColor.rgb = (vFac.z > 1.12 || vFac.z < 0.4 ? vec3(0.36, 0.075, 0.04) : vec3(0.62, 0.60, 0.55)) * (0.7 + 0.5 * nlNoise(vFac.xy * vec2(900.0, 700.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.70, 0.76), uSnow * smoothstep(-0.1, 0.55, up + (k.b - 0.6) * 0.5) * 0.92);
+        diffuseColor.rgb *= mix(1.0, 0.72, uWet);
       } else {
-        n = nlNoise(vec2(vNlP.x * 5.0 + vNlP.y * 3.1, vNlP.y * 4.2 - (uS - vNlP.z) * 5.12));
-      }
-      diffuseColor.rgb *= 0.5 + 0.9 * n;
-      // Snow lies on the branches. The gaps between them stay dark.
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.61, 0.68), uSnow * smoothstep(0.05, 0.6, vFacN.y) * (0.12 + 0.86 * mix(smoothstep(0.42, 0.78, n), 0.55, smoothstep(45.0, 150.0, dist))));`,
+        float n;
+        if (lk >= ${f(LEAF.NEEDLE)}) {
+          // Branches run down and out, with darker gaps between them.
+          n = 0.35 + 0.65 * abs(fract(vFac.x * 5.5 + vFac.y * 1.6 + lk * 3.0) - 0.5) * 2.0;
+          n *= 0.7 + 0.6 * nlNoise(vec2(vFac.x * 9.0, vFac.y * 14.0) + lk * 20.0);
+        } else {
+          n = nlNoise(vec2(vNlP.x * 5.0 + vNlP.y * 3.1, vNlP.y * 4.2 - (uS - vNlP.z) * 5.12));
+        }
+        diffuseColor.rgb *= 0.5 + 0.9 * n;
+        // Snow lies on the branches. The gaps between them stay dark.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.61, 0.68), uSnow * smoothstep(0.05, 0.6, up) * (0.12 + 0.86 * mix(smoothstep(0.42, 0.78, n), 0.55, smoothstep(45.0, 150.0, dist))));
+      }`,
+    normal: /* glsl */ `
+      if (plant) normal = normalize(vec3(facing.x, 0.0, sqrt(max(1.0 - dot(facing.xy, facing.xy), 0.04))) + (viewMatrix * vec4(0.0, facing.y * uFlip, 0.0, 0.0)).xyz);`,
     emissive: /* glsl */ `
-      if (seed < 0.5) {
+      if (lk < 0.5) {
         // Ragged silhouettes: thin the edge of each clump.
         float edge = abs(dot(normal, normalize(vViewPosition)));
         float r = nlNoise(vec2(vNlP.x * 9.0 + vNlP.y * 7.0, (vNlP.z - uS) * 8.96 - vNlP.y * 6.0));
         if (edge < 0.62 * r * smoothstep(90.0, 30.0, dist)) discard;
+      }`,
+    lit: /* glsl */ `
+      if (plant) {
+        reflectedLight.indirectDiffuse *= 0.72 + 0.42 * facing.y;
+        #if NUM_DIR_LIGHTS > 0
+        // Leaves with the sun behind them glow, most where the crown is thin.
+        reflectedLight.directDiffuse += nlSun * nlBody * vec3(1.25, 1.20, 0.55) * (0.31831 * nlOpen * facing.z * (0.16 + 0.55 * max(-nlNl, 0.0)) * (1.0 - uSnow));
+        #endif
       }`,
   });
   mat.shadowSide = DoubleSide;

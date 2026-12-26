@@ -16,6 +16,9 @@ const SETS = {
   indianight: ['zip', 'midsuv', 'auto', 'truck', 'tipper', 'citybus'].map((k) => ({ w: rain, at: 200, k, r: 'india', e: [2.8, 1.4, 5.8, 0, 0.75, 0, 42], far: size(k) })),
   indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
   india2: [200, 1700, 4700, 6000, 900, 2300].map((at, i) => ({ w: i > 3 ? rain : day, at, c: ['Mumbai', 'Chennai', 'Delhi', 'Mumbai', 'Kolkata', 'Bengaluru'][i], side: -1 })),
+  kashmir: [day, gold].flatMap((w) => [300, 1700, 3100, 4600, 6000].map((at) => ({ w, at, c: 'Srinagar', r: 'india', side: -1 }))),
+  fields: [4600, 6000, 4600, 6000].map((at, i) => ({ w: i > 1 ? gold : day, at, c: 'Lucknow', r: 'india', side: -1 })),
+  woods: ['Paris', 'Paris', 'Dubai', 'Bangkok'].map((c, i) => ({ w: i === 1 ? ['snow', 10] : day, at: 6000, c })),
   lands: ['Dubai', 'Bangkok', 'Tokyo', 'Paris', 'Moscow', 'Lagos'].map((c, i) => ({ w: i % 2 ? rain : day, at: i % 3 === 0 ? 1700 : 300, c })),
   gantry: ['Mumbai', 'Chennai', 'London', 'Tokyo'].map((c) => ({ w: day, at: 210, c, side: -1, steps: 1, e: [0, 3.2, 0, 0, 6.6, -28, 34] })),
   events: [
