@@ -17,6 +17,7 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 | `npm run build:web` | Website build into `dist/web` |
 | `npm run build:single` | One self-contained `dist/single/nightline.html` |
 | `npm run build:playtest` | Single file with the tuning panel included, for phone playtests |
+| `npm run art [trees\|peaks\|tiles] [names]` | Remakes the pictures in `src/assets/`. Needs Blender 5.3 and Python with PIL and numpy |
 
 `build:poki` and `build:crazygames` arrive in Phase 6.
 
@@ -30,7 +31,7 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 - Floating origin: the player is at world z = 0, forward is -Z, and the world scrolls.
 - Gameplay randomness uses the seeded `Rng` in the sim. Visual randomness uses a separate `Rng`. Never call `Math.random` in `sim/`.
 - Every tunable number is in `src/config/tuning.ts`.
-- No runtime CDN and no external asset files. `base: './'`.
+- No runtime CDN and no third-party assets. Pictures in `src/assets/` come from our own scripts in `art/`. `base: './'`.
 - Dev tools (`__NIGHTLINE__`, tuning panel) sit behind the `__DEV_TOOLS__` compile-time flag.
 - No allocation in the drive loop. Pool everything.
 - All user-facing text goes through `src/ui/i18n.ts`.
@@ -40,6 +41,10 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 
 - `bendable()` in `src/render/bend.ts` patches every world material. Lighting is our own (`light.ts`), not three's. All light that falls on the road is painted into one picture first (`GroundLight.ts`).
 - Draw order comes from `DRAW` in `uniforms.ts`. Shader output, exposure and tone mapping live in `output.ts`.
+- The roadside: `World.ts` picks scenes, `roadside.ts` has the city and helpers, `countryside.ts` Kashmir and the plains, `foliage.ts` the plant cards, `pictures.ts` the loading. What a country looks like and what its boards say is in `src/config/places.ts`.
+- Anything long beside the road must be cut every 10 m (`STEP`), because the road bends only at corners.
+- `LEAF` values in `GeoBuilder.ts`: 2.5 and more means a plant card. Keep random parts of a palm leaf below that.
+- Traffic is listed in `src/config/vehicles.ts` with weights per region (`world`, `india`, `hills`). Shapes are in `carGeometry.ts` and `indian.ts`. Names and badges stay made up.
 - Three car shapes by distance: near, far, and a few boxes. Distances per quality are in `Cars.setDetail`.
 - Never add a call that waits for the graphics card (`readPixels`, program or shader queries) outside `GameRenderer.clock` and `warmUp`.
 - Weather requests are always mocked in tests (`tests/e2e/hosts.ts`). Never send a searched or test position to bigdatacloud.
@@ -48,9 +53,9 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 
 All of these use `scripts/lib.mjs`, which always closes its browser. Pictures go to `.shots/`. Run one at a time: they share the graphics chip.
 
-- `node scripts/sheet.mjs car|heroes|backs|ours|seats|tails|traffic|chase|snow|bus|cockpit|views|docks [quality]`: contact sheet of many scenes
+- `node scripts/sheet.mjs car|heroes|traffic|india|newfront|newback|kashmir|hillsky|fields|woods|lands|tunnel|events|cockpit|views ... [quality]`: contact sheet of many scenes. `ONLY=0,1 W=800` keeps it short
 - `node scripts/shots.mjs wide|tall|side [quality] [regex]`: store pictures for a computer and for a phone upright and sideways. Two or three per run when memory is short
-- `node scripts/ui.mjs [regex]`: every screen at three window sizes
+- `node scripts/ui.mjs [regex]`: every screen at three window sizes. `TOUCH=1` for phones
 - `W=1536 H=730 DPR=1.25 node scripts/perf.mjs auto`: frame rates on this computer
 - `node scripts/garage.mjs desk|tall|wide`: buys, tries on, drives, and prints the save
 - `node scripts/turn.mjs`: the cockpit with the wheel hard over. `node scripts/over.mjs`: OVERDRIVE

@@ -23,7 +23,7 @@ export default defineConfig(({ command, mode }) => {
         attrs: {
           name: 'claude:search',
           content:
-            'A playable 3D night highway racing game, playtest build. Steer a fast red sports car through two-way traffic, pass close to score near misses, build a combo and fire nitro. Runs earn credits for the garage: four cars with their own engines, paint, rims, glow and number plates. Music grows with the combo. Wet city streets with neon shop signs, a cable bridge, docks and a pine park, under the real weather and time of day of the player. Chase, bonnet, cockpit and news helicopter cameras, engine sound, keyboard, gamepad and touch controls and a live tuning panel.',
+            'A playable 3D highway racing game, playtest build. Weave through two-way traffic, pass close to score near misses, build a combo and fire nitro. The road follows a real place and its live weather and time of day: Kashmir with snow peaks, pine forest, cliffs and signs in Urdu, Hindi and English, Indian highways with tree tunnels, painted lorries, rickshaws and jeeps, or city streets with neon. Eight cars to earn and style in a garage, missions, automatic or manual speed. Chase, bonnet, cockpit and news helicopter cameras, music that grows with the combo. Keyboard, gamepad, touch and phone tilt controls and a live tuning panel.',
         },
         injectTo: 'head',
       },

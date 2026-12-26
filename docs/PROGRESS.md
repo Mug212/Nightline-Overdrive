@@ -4,9 +4,9 @@
 
 - [x] **Phase 1: Feel.** Built and shown. The verdict: "feel is not that good", "looks very basic", make it harder, more realistic, with live weather and more camera views. The rework below is the answer
 - [x] **Phase 2: One beautiful kilometre.** Approved by the user on 2026-12-26, with one correction: in the cockpit the turning wheel hid the road. Fixed
-- [ ] **Phase 3: Sound and OVERDRIVE.** Built: music in layers that follow the combo, near-miss notes in key and on the beat, OVERDRIVE at x10. **Waiting for the user to listen.** Still missing: named near misses, Slingshot, the Director
-- [ ] **Phase 4: World.** Built early: six weathers, sun and moon, five districts, live location, road signs, drive side by country, four cameras. Four player cars. Still missing: tunnel, look-back and photo cameras
-- [ ] **Phase 5: Game.** Built: Night Credits, four cars, garage with Cars and Style, pay and next goal on the results screen. **Gate waits for a person:** first load to buying a car without explanation. Still missing: missions, gems, the shop with its test checkout
+- [ ] **Phase 3: Sound and OVERDRIVE.** Built: music in layers that follow the combo, near-miss notes in key and on the beat, OVERDRIVE at x10. Named near misses, Slingshot and the Director are in. **Waiting for the user to listen**
+- [ ] **Phase 4: World.** Built: six weathers, sun and moon, live location, drive side by country, four cameras, tunnel, road works. Five kinds of land (temperate, India, desert, tropics, Himalaya) with their own streets, plants, traffic, boards and scripts. 25 kinds of traffic, 18 of them only on Indian roads. Eight player cars. Still missing: look-back and photo cameras
+- [ ] **Phase 5: Game.** Built: Night Credits, eight cars, garage with Cars and Style, missions, speed control (automatic, pedal, pedal and gears), steering choice on the phone menu (thumb, buttons, tilt), pay and next goal on the results screen. **Gate waits for a person:** first load to buying a car without explanation. Still missing: gems, the shop with its test checkout
 - [ ] **Phase 6: Ship.** Gate: everything in SPEC section 14
 - [ ] **Phase 7: Second wave.** One at a time, order chosen by the user
 
@@ -86,3 +86,11 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | 2026-12-26 | The garage has two tabs, Cars and Style. No empty Shop or Missions tab | No dead buttons |
 | 2026-12-26 | Results on a phone held sideways use two columns | Pay and next goal pushed the buttons off a 360-pixel-high screen |
 | 2026-12-26 | Tests that count shapes on the graphics card wait until the game has prepared them all | A slow start opens the menu before that, by design, and the test took late uploads for a leak |
+| 2026-12-26 | Indian vehicles have true sizes and familiar shapes, but made-up names and badges | The user asked for Swift, Creta, Scorpio and others. Those names and faces belong to their makers, and the brief forbids real brands |
+| 2026-12-26 | Trees, snow peaks, rock, stone wall, grass and soil are pictures made by our own scripts in `art/` (Blender and numpy), bundled with the game | The user asked for Blender. This relaxes "no external asset files": still no third-party material and nothing loaded from elsewhere |
+| 2026-12-26 | A tree is one flat card of two triangles that turns to the eye, lit with its own surface directions | Looks like a real tree and costs less than the old solid ones |
+| 2026-12-26 | The mountain range is drawn inside the sky, not as shapes | Real light and snow line on the peaks for no extra draw call |
+| 2026-12-26 | Mountain land is chosen by height boxes on the map (`HEIGHTS` in `places.ts`) and has its own traffic mix `hills` | Srinagar should not look like Delhi. Jeeps, shared taxis, pickups and lorries rule these roads |
+| 2026-12-26 | "Famous roads" buttons in the weather panel | Kashmir can be driven from anywhere, with its live weather, without typing |
+| 2026-12-26 | Steering is chosen on the phone menu, one tap for tilt. It starts straight at however the phone is held, and falls back to the thumb if there is no sensor or no permission | The user asked for tilt. In the settings nobody found it |
+| 2026-12-26 | The fairness proof also covers a third of its seeds on hill roads with a 2.6 m wide sack lorry | New vehicles must not break the promise |
