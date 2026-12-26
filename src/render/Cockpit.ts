@@ -17,6 +17,8 @@ const MIRROR = { w: 0.236, h: 0.066 };
 /** How far behind the car the world is kept while the inside mirror shows it. */
 export const REAR_VIEW = 220;
 
+/** The most the wheel ever turns, about 25 degrees. */
+const LOCK = 0.44;
 const AHEAD = new Vector3(0, 0, 1);
 const wrist = new Vector3();
 const elbow = new Vector3();
@@ -226,7 +228,8 @@ export class Cockpit {
     const night = world.uNight.value;
     cabin.uDash.value.setRGB(0.55, 0.72, 1).multiplyScalar(lerp(0.2, 0.62, night));
     // The hands turn into a slide and then hold it with opposite lock.
-    this.wheel.rotation.z = (-p.steer * 1.35 + p.driftAngle * 3.6) * flip;
+    // At speed a wheel moves only a little, and both hands have to stay below the view of the road.
+    this.wheel.rotation.z = clamp(-p.steer * 0.34 + p.driftAngle * 1.2, -LOCK, LOCK) * flip;
 
     this.wheel.updateMatrix();
     this.column.updateMatrix();

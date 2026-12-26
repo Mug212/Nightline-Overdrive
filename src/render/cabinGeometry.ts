@@ -89,7 +89,7 @@ export const cabinGeometry = (): BufferGeometry => {
     // Pillar, then the rail along the roof.
     g.tube(
       [[s * 0.83, 0.79, -0.86], [s * 0.79, 0.88, -0.68], [s * 0.725, 1.0, -0.41], [s * 0.648, 1.12, -0.13], [s * 0.606, 1.168, 0.0], [s * 0.59, 1.182, 0.12], [s * 0.58, 1.19, 0.5], [s * 0.58, 1.18, 1.0]],
-      (t) => 0.034 + 0.01 * Math.sin(t * 3.1), LINER, 12);
+      (t) => 0.024 + 0.016 * t, LINER, 12);
     g.box([s * 0.31, 1.163, 0.075], [0.36, 0.013, 0.125], { color: '#56565a', rough: 0.95 }, -0.07, 0, 0.004);
   }
   // Roof lining with a rounded front lip.
