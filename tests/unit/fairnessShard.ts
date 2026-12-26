@@ -10,9 +10,16 @@ const SEEDS = Number(process.env.FAIR_SEEDS ?? 1000);
 const SECONDS = 60;
 const MIN_MEAN_KMH = 205;
 
-const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: number; touches: number; kmh: number } => {
+const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: number; touches: number; kmh: number; pieces: number; during: string } => {
   let touches = 0;
-  const sink: SimSink = { ...NULL_SINK, scrape: () => void touches++, bump: () => void touches++ };
+  let pieces = 0, during = '';
+  const sink: SimSink = {
+    ...NULL_SINK, scrape: () => void touches++, bump: () => void touches++,
+    piece: (kind, stage) => {
+      during = stage === 'clear' ? '' : kind;
+      if (stage === 'clear') pieces++;
+    },
+  };
   const sim = new Sim(sink);
   const bot = new Bot(false);
   const input = newInput();
@@ -20,16 +27,18 @@ const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: numb
   const weather = seed % 3;
   // Every car gets a share of the roads, half of them the coupe.
   const car = (['coupe', 'drift', 'coupe', 'track', 'coupe', 'hyper'] as const)[Math.floor(seed / 7919 / SHARDS) % 6]!;
-  sim.reset(seed, { car, driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
+  // Half of the roads carry the traffic of India: rickshaws, taxis, trucks and tippers.
+  const region = Math.floor(seed / 7919 / SHARDS) % 4 < 2 ? 'india' : 'world';
+  sim.reset(seed, { region, car, driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
   bot.reset(sim);
   let kmh = 0;
   for (let i = 0; i < SECONDS * 60; i++) {
     bot.drive(sim, input);
     sim.step(input);
-    if (sim.player.crashed) return { crashedAt: i / 60, touches, kmh: kmh / i };
+    if (sim.player.crashed) return { crashedAt: i / 60, touches, kmh: kmh / i, pieces, during };
     kmh += sim.player.kmh;
   }
-  return { crashedAt: -1, touches, kmh: kmh / (SECONDS * 60) };
+  return { crashedAt: -1, touches, kmh: kmh / (SECONDS * 60), pieces, during };
 };
 
 export const fairnessShard = (shard: number): void => {
@@ -38,20 +47,24 @@ export const fairnessShard = (shard: number): void => {
     let runs = 0;
     let touched = 0;
     let speed = 0;
+    let pieces = 0;
     let slowest = Infinity;
     for (let seed = shard + 1; seed <= SEEDS; seed += SHARDS) {
       const r = play(seed * 7919, 1, seed % 2 ? 1 : -1);
       runs++;
-      if (r.crashedAt >= 0) failures.push(`${seed}@${r.crashedAt.toFixed(1)}s`);
+      if (r.crashedAt >= 0) failures.push(`${seed}@${r.crashedAt.toFixed(1)}s ${r.during}`);
+      pieces += r.pieces;
       if (r.touches) touched++;
       speed += r.kmh;
       slowest = Math.min(slowest, r.kmh);
     }
-    const line = `shard ${shard + 1}: ${runs} runs x ${SECONDS}s, crashes ${failures.length}, touched ${touched}, mean ${(speed / runs).toFixed(0)} km/h, slowest run ${slowest.toFixed(0)} km/h`;
+    const line = `shard ${shard + 1}: ${runs} runs x ${SECONDS}s, crashes ${failures.length}, touched ${touched}, set pieces ${pieces}, mean ${(speed / runs).toFixed(0)} km/h, slowest run ${slowest.toFixed(0)} km/h`;
     if (process.env.FAIR_LOG) appendFileSync(process.env.FAIR_LOG, line + '\n');
     expect(failures).toEqual([]);
     // Surviving by crawling would prove nothing. The path has to exist at speed.
     expect(speed / runs).toBeGreaterThan(MIN_MEAN_KMH);
+    // And the set pieces have to be part of it.
+    expect(pieces).toBeGreaterThan(runs);
     expect(touched).toBeLessThanOrEqual(Math.max(2, runs * 0.03));
   });
 };

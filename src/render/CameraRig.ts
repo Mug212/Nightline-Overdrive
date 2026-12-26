@@ -58,6 +58,11 @@ export class CameraRig {
   }
 
   /** A short shove for impacts and scrapes, 0 to 1. */
+  /** Flung out of a slipstream: the view opens for a moment. */
+  fling(): void {
+    this.kick = Math.min(1, this.kick + 0.8);
+  }
+
   hit(amount: number): void {
     if (!this.reducedMotion) this.punch = Math.min(1, Math.max(this.punch, amount));
   }

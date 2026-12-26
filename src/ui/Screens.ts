@@ -1,11 +1,14 @@
 import type { RunSummary } from '../core/events';
 import type { Garage } from '../services/Garage';
+import type { Missions } from '../services/Missions';
 import type { Pay } from '../sim/economy';
+import type { DriveMode } from '../sim/types';
 import { carName, type GarageActions, GaragePanel, price } from './GaragePanel';
 import { errorLog } from '../safety/ErrorLog';
 import type { QualitySetting, SafeStorage, Settings, TouchScheme, ViewSetting } from '../safety/SafeStorage';
 import { fmt, t, type TextKey } from './i18n';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
+import { missionRows } from './missionList';
 import { WeatherPanel, type PlaceActions } from './WeatherPanel';
 
 export interface ScreenActions extends PlaceActions {
@@ -25,6 +28,7 @@ export interface ScreenActions extends PlaceActions {
 
 type ScreenName = 'menu' | 'pause' | 'results' | 'settings' | 'weather' | 'garage' | 'lost';
 
+const MODES: readonly [DriveMode, IconName][] = [['auto', 'play'], ['pedal', 'gas'], ['gears', 'gearbox']];
 const COUNT_UP_MS = 700;
 /** Ignore taps that were really the last brake or steer input before the crash. */
 const TAP_GUARD_MS = 350;
@@ -46,10 +50,11 @@ export class Screens {
     private root: HTMLElement,
     private store: SafeStorage,
     private bay: Garage,
+    private missions: Missions,
     private act: ScreenActions,
   ) {
     this.weather = new WeatherPanel(act);
-    this.garage = new GaragePanel(bay, act.garage);
+    this.garage = new GaragePanel(bay, missions, act.garage);
     this.els = {
       menu: this.add(
         'menu',
@@ -59,7 +64,9 @@ export class Screens {
          <div class="row"><button class="primary" data-a="play">${icon('play')}${t('play')}</button>
          <button class="toGarage" data-a="garage"></button>
          <button class="square" data-a="settings" aria-label="${t('settings')}">${icon('settings')}</button></div>
-         <p class="hint"></p>`,
+         <div class="modes" role="group" aria-label="${t('drive_label')}"><span>${t('drive_label')}</span>${MODES.map(([m, i]) => `<button data-mode="${m}">${icon(i)}${t(`drive_${m}`)}</button>`).join('')}</div>
+         <p class="hint"></p>
+         <div class="today"><h2>${t('missionsToday')}</h2><ul class="missions"></ul></div>`,
       ),
       pause: this.add(
         'center',
@@ -76,6 +83,7 @@ export class Screens {
          <div><dt>${t('nearMisses')}</dt><dd data-r="near"></dd></div>
          <div><dt>${t('bestCombo')}</dt><dd data-r="combo"></dd></div></dl>
          <div class="pay"><b></b><small></small></div>
+         <ul class="missions"></ul>
          <div class="goal"><span></span><i><b></b></i></div>
          <div class="stack"><button class="primary" data-a="play">${t('driveAgain')}</button>
          <div class="two"><button data-a="garage">${icon('garage')}${t('garage')}</button><button data-a="menu">${icon('home')}${t('menu')}</button></div></div></div>`,
@@ -121,10 +129,10 @@ export class Screens {
       ${select('view', 'view', ['chase', 'hood', 'cockpit', 'heli'], 'view_')}
       ${select('side', 'side', ['auto', 'left', 'right'], 'side_')}
       </div><div>
+      ${select('drive', 'drive_label', ['auto', 'pedal', 'gears'], 'drive_')}
       ${select('quality', 'quality', ['auto', 'low', 'medium', 'high'])}
       ${select('touch', 'steering', ['slide', 'buttons', 'tilt'])}
       <div class="field" data-tilt${s.touch === 'tilt' ? '' : ' hidden'}><span></span><button data-a="calibrate">${t('recentre')}</button></div>
-      ${check('autoThrottle', 'autoThrottle')}
       ${check('reducedMotion', 'reducedMotion')}
       ${check('calmLights', 'calmLights')}
       ${typeof navigator.vibrate === 'function' ? check('haptics', 'haptics') : ''}
@@ -173,7 +181,7 @@ export class Screens {
     this.els.lost.firstElementChild!.textContent = t(stuck ? 'graphicsStuck' : 'graphicsPaused');
   }
 
-  results(r: RunSummary, previousBest: number, pay: Pay): void {
+  results(r: RunSummary, previousBest: number, pay: Pay, missionPay: number): void {
     const el = this.els.results;
     const set = (k: string, v: string): void => void (el.querySelector(`[data-r="${k}"]`)!.textContent = v);
     set('distance', `${(r.distance / 1000).toFixed(2)} ${t('km')}`);
@@ -184,7 +192,9 @@ export class Screens {
     const isBest = r.score > previousBest;
     note.classList.toggle('best', isBest);
     note.textContent = isBest ? t('newBest') : r.score >= previousBest ? t('sameBest') : t('toBest', { n: fmt(previousBest - r.score) });
-    this.earned(pay);
+    this.earned(pay, missionPay);
+    el.querySelector('.missions')!.innerHTML = missionRows(this.missions);
+    const total = pay.total + missionPay;
     this.show('results');
     const big = el.querySelector('.big')!;
     const sum = el.querySelector('.pay b')!;
@@ -193,16 +203,16 @@ export class Screens {
       const k = Math.min(1, Math.max(0, (now - t0) / COUNT_UP_MS));
       const up = 1 - Math.pow(1 - k, 3);
       big.textContent = fmt(r.score * up);
-      sum.innerHTML = `+${price(pay.total * up)}`;
+      sum.innerHTML = `+${price(total * up)}`;
       if (k < 1) this.countRaf = requestAnimationFrame(tick);
     };
     tick(t0);
   }
 
   /** What the run paid, for what, and how far it is to the next car. */
-  private earned(pay: Pay): void {
+  private earned(pay: Pay, missionPay: number): void {
     const el = this.els.results;
-    const parts: [n: number, text: TextKey][] = [[pay.distance, 'earnedDistance'], [pay.near, 'earnedNear'], [pay.insane, 'earnedInsane'], [pay.overdrive, 'earnedOver']];
+    const parts: [n: number, text: TextKey][] = [[pay.distance, 'earnedDistance'], [pay.near, 'earnedNear'], [pay.insane, 'earnedInsane'], [pay.overdrive, 'earnedOver'], [pay.named, 'earnedNamed'], [pay.pieces, 'earnedPieces'], [missionPay, 'earnedMissions']];
     el.querySelector('.pay small')!.textContent = parts.filter(([n]) => n > 0).map(([n, k]) => t(k, { n: fmt(n) })).join(', ');
     const goal = this.bay.goal(), box = el.querySelector<HTMLElement>('.goal')!;
     box.hidden = !goal;
@@ -223,8 +233,16 @@ export class Screens {
     else go.removeAttribute('aria-description');
     const best = this.els.menu.querySelector('.best')!;
     best.innerHTML = this.store.data.best > 0 ? `${t('best')} <b>${fmt(this.store.data.best)}</b>` : '';
+    this.missions.refresh();
+    this.els.menu.querySelector('.missions')!.innerHTML = missionRows(this.missions);
+    this.refreshMode();
+  }
+
+  private refreshMode(): void {
+    const { drive } = this.store.data.settings;
+    for (const b of this.els.menu.querySelectorAll<HTMLElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === drive));
     const coarse = matchMedia('(pointer: coarse)').matches;
-    this.els.menu.querySelector('.hint')!.textContent = t(coarse ? 'hintTouch' : 'hintKeys');
+    this.els.menu.querySelector('.hint')!.textContent = t(`${coarse ? 'hintTouch' : 'hintKeys'}_${drive}`);
   }
 
   /** The city or its weather changed. */
@@ -234,7 +252,8 @@ export class Screens {
 
   /** The camera can be changed with a key while driving, and the save may have been refused. */
   private refreshSettings(): void {
-    this.els.settings.querySelector<HTMLSelectElement>('[data-s="view"]')!.value = this.store.data.settings.view;
+    const s = this.store.data.settings;
+    for (const key of ['view', 'drive'] as const) this.els.settings.querySelector<HTMLSelectElement>(`[data-s="${key}"]`)!.value = s[key];
     this.message(!this.store.persistent ? t('storageOff') : this.slowFps ? t('tooHeavy', { n: this.slowFps }) : '');
   }
 
@@ -252,7 +271,14 @@ export class Screens {
   private onClick(e: MouseEvent): void {
     const target = e.target as HTMLElement;
     const a = target.closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (a) this.act.tapped();
+    const mode = target.closest<HTMLElement>('[data-mode]')?.dataset.mode as DriveMode | undefined;
+    if (a || mode) this.act.tapped();
+    if (mode) {
+      this.store.data.settings.drive = mode;
+      this.store.save();
+      this.act.settingsChanged('drive');
+      return this.refreshMode();
+    }
     if (a === 'play') {
       // The results button accepts a click at once from keyboard focus, but not from a stray tap.
       if (this.current !== 'results' || e.detail === 0 || this.tapReady) {
@@ -311,6 +337,7 @@ export class Screens {
       this.els.settings.querySelector<HTMLElement>('[data-tilt]')!.hidden = scheme !== 'tilt';
     } else if (key === 'quality') s.quality = input.value as QualitySetting;
     else if (key === 'view') s.view = input.value as ViewSetting;
+    else if (key === 'drive') s.drive = input.value as DriveMode;
     else if (key === 'side') s.side = input.value as Settings['side'];
     else if (input.type === 'range') return this.store.save();
     else (s as unknown as Record<string, unknown>)[key] = (input as HTMLInputElement).checked;

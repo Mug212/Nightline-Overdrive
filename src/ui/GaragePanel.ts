@@ -2,8 +2,10 @@ import { cleanPlate, FACTORY, type FinishOption, type FlameOption, type GlowOpti
 import { CAR_IDS, CARS, type CarId, type CarStats } from '../config/vehicles';
 import { clamp } from '../core/math';
 import type { Garage } from '../services/Garage';
+import type { Missions } from '../services/Missions';
 import { fmt, t, type TextKey } from './i18n';
 import { icon } from './icons';
+import { missionRows } from './missionList';
 
 export interface GarageActions {
   /** Opens or closes the closed-off road where the car stands. */
@@ -24,7 +26,7 @@ export interface GarageActions {
   engine(car: CarId): void;
 }
 
-type Tab = 'cars' | 'style';
+type Tab = 'cars' | 'style' | 'missions';
 type Wish = { kind: 'car'; id: CarId } | { kind: StyleKind; id: string } | { kind: 'plate' };
 
 /** Each value tells more is better, so the bars can be compared at a glance. */
@@ -82,6 +84,7 @@ export class GaragePanel {
 
   constructor(
     private garage: Garage,
+    private missions: Missions,
     private act: GarageActions,
   ) {
     const cars = CAR_IDS.map((id) => `<button data-car="${id}"><strong>${carName(id)}</strong><small></small></button>`).join('');
@@ -94,10 +97,11 @@ export class GaragePanel {
     this.html = `<div class="shown"><h2></h2><p></p></div>
       <div class="bay" role="dialog" aria-label="${t('garage')}">
       <header><button class="square" data-a="close" aria-label="${t('back')}">${icon('back')}</button><h2>${t('garage')}</h2><span class="wallet" role="status"></span></header>
-      <div class="tabs" role="tablist"><button role="tab" data-tab="cars">${t('cars')}</button><button role="tab" data-tab="style">${t('style')}</button></div>
+      <div class="tabs" role="tablist"><button role="tab" data-tab="cars">${t('cars')}</button><button role="tab" data-tab="style">${t('style')}</button><button role="tab" data-tab="missions">${t('missions')}</button></div>
       <div class="body"><div data-page="cars"><div class="fleet">${cars}</div><div class="stats">${stats}</div><p class="fine">${t('statsNote')}</p></div>
       <div data-page="style">${styles}
-        <section><h3>${t('plate')}</h3><input class="plateIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" maxlength="${PLATE_MAX}" aria-label="${t('plate')}"></section></div></div>
+        <section><h3>${t('plate')}</h3><input class="plateIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" maxlength="${PLATE_MAX}" aria-label="${t('plate')}"></section></div>
+      <div data-page="missions"><ul class="missions"></ul><p class="fine">${t('missionsNote')}</p></div></div>
       <footer><p class="say" role="status"></p><button class="primary" data-go></button></footer></div>`;
   }
 
@@ -265,6 +269,7 @@ export class GaragePanel {
   private refresh(): void {
     const { el, garage, car } = this;
     const all = (q: string): NodeListOf<HTMLElement> => el.querySelectorAll<HTMLElement>(q);
+    el.querySelector('.missions')!.innerHTML = missionRows(this.missions);
     el.querySelector('.wallet')!.innerHTML = price(garage.own.credits);
     el.querySelector('.wallet')!.setAttribute('aria-label', t('youHave', { n: fmt(garage.own.credits) }));
     el.querySelector('.shown h2')!.textContent = carName(car);

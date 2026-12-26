@@ -11,6 +11,7 @@ import { detectTier, QualityScaler } from '../safety/QualityScaler';
 import type { SafeStorage, Settings } from '../safety/SafeStorage';
 import { Outside, type OutsideNow } from '../services/Outside';
 import { Garage } from '../services/Garage';
+import { Missions, type Where } from '../services/Missions';
 import { fetchJson } from '../services/SafeNetwork';
 import { WeatherSync } from '../services/WeatherSync';
 import { Bot } from '../sim/Bot';
@@ -24,7 +25,7 @@ import { Screens } from '../ui/Screens';
 import type { PlaceInfo } from '../ui/WeatherPanel';
 import { damp } from './math';
 import { EventBus, type PauseReason } from './events';
-import { FixedStep, MAX_FRAME } from './FixedStep';
+import { FixedStep, MAX_FRAME, STEP } from './FixedStep';
 import { Pace } from './Pace';
 import { StateMachine, type BaseState } from './StateMachine';
 
@@ -47,6 +48,8 @@ export class GameEngine {
   readonly outside: Outside;
   readonly sound: Sound;
   readonly garage: Garage;
+  readonly missions: Missions;
+  private where: Where = { view: 'chase', mode: 'auto', kind: 'clear', city: '' };
   readonly drive = newInput();
   /** Dev and tests only: options for the next run, and a bot at the wheel. */
   runOptions: SimOptions = {};
@@ -83,6 +86,8 @@ export class GameEngine {
   private forced: OutsideNow | null = null;
   /** The garage is open, so the road is closed. */
   private showroom = false;
+  /** What missions paid in this run. */
+  private earned = 0;
 
   constructor(
     readonly render: GameRenderer,
@@ -111,11 +116,20 @@ export class GameEngine {
     this.sound = new Sound(store.data.settings, (e) => errorLog.capture('sound', e));
     this.sound.wire(this.bus);
     this.garage = new Garage(store.data.garage, () => store.save());
+    this.missions = new Missions(store.data.missions, () => Date.now());
+    this.missions.onDone = (m) => {
+      // Paid at once, so it is safe even when the player leaves in the middle of the run.
+      this.garage.earn(m.pay);
+      this.earned += m.pay;
+      this.store.save();
+      this.hud.mission(m);
+      this.bus.emit('mission', { id: m.id, pay: m.pay });
+    };
     this.sound.prepare(CARS[this.garage.own.car].engine);
     this.hud = new Hud(ui, () => this.pause('user'), () => this.onAction('view'));
     this.input = new InputManager(ui, store.data.settings, (a) => this.onAction(a));
     render.dress(CARS[this.garage.own.car], this.garage.look);
-    this.screens = new Screens(ui, store, this.garage, {
+    this.screens = new Screens(ui, store, this.garage, this.missions, {
       play: () => this.play(),
       resume: () => this.resume(),
       menu: () => this.toMenu(),
@@ -270,6 +284,8 @@ export class GameEngine {
   }
 
   toMenu(): void {
+    // What the run has counted for the missions stays, even when the player gives up.
+    if (this.fsm.state === 'DRIVING') this.store.save();
     if (this.fsm.overlay === 'PAUSED') this.fsm.setOverlay('NONE');
     this.fsm.go('MENU');
   }
@@ -417,6 +433,8 @@ export class GameEngine {
       if (from === 'RESULTS') this.quality.betweenRuns();
       this.lookOutside(FADE.screen);
       const seed = this.resetSim(this.runOptions);
+      this.missions.begin();
+      this.earned = 0;
       this.fitQuality();
       this.screens.show(null);
       this.bus.emit('runStart', { seed });
@@ -429,7 +447,7 @@ export class GameEngine {
   private resetSim(opts: SimOptions): number {
     const seed = this.nextSeed ?? (Date.now() ^ (performance.now() * 1000)) >>> 0;
     this.applySide();
-    this.sim.reset(seed, { driveSide: this.side, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, ...opts });
+    this.sim.reset(seed, { driveSide: this.side, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, mode: this.store.data.settings.drive, ...opts });
     this.sound.setEngine(this.sim.player.car.engine, false);
     this.bot.reset(this.sim);
     this.loop.reset();
@@ -441,23 +459,15 @@ export class GameEngine {
   private showResults(): void {
     const s = this.sim.scoring;
     const data = this.store.data;
-    const summary = {
-      score: Math.floor(s.score),
-      distance: s.distance,
-      seconds: this.sim.time,
-      topKmh: s.topKmh,
-      bestCombo: s.bestCombo,
-      nearMisses: s.nearMisses,
-      insane: s.insane,
-      overdrives: s.overdrives,
-    };
+    const summary = s.summary(this.sim.time);
+    this.missions.look(s, this.whereNow());
     const before = data.best;
     data.runs++;
     data.best = Math.max(before, summary.score);
     const pay = runPay(summary);
     this.garage.earn(pay.total);
     this.store.save();
-    this.screens.results(summary, before, pay);
+    this.screens.results(summary, before, pay, this.earned);
     this.bus.emit('runEnd', summary);
   }
 
@@ -539,7 +549,18 @@ export class GameEngine {
     const state = this.fsm.state;
     if (this.autopilot && state !== 'MENU') this.bot.drive(this.sim, this.drive);
     this.sim.step(this.drive);
+    this.drive.shift = 0;
+    if (state === 'DRIVING' && !this.sim.player.crashed) this.missions.step(STEP, this.sim.scoring, this.whereNow());
   };
+
+  private whereNow(): Where {
+    const w = this.where;
+    w.view = this.render.camera.view;
+    w.mode = this.sim.player.mode;
+    w.kind = this.sky.kind;
+    w.city = this.outside.sync.place.name;
+    return w;
+  }
 
   private renderFrame(dt: number, now: number): void {
     this.dirty = false;
@@ -589,8 +610,8 @@ export class GameEngine {
       if (this.live) this.bus.emit(k, p);
     };
     return {
-      nearMiss: (gap, insane, oncoming, side, points, combo) =>
-        send('nearMiss', { gap, insane, oncoming, side, points, combo }),
+      nearMiss: (gap, kind, oncoming, side, points, combo) =>
+        send('nearMiss', { gap, kind, oncoming, side, points, combo }),
       comboBreak: (reason, from) => send('comboBreak', { reason, from }),
       scrape: (side, hard, barrier) => send('scrape', { side, hard, barrier }),
       bump: (rear) => send('bump', { rear }),
@@ -599,6 +620,8 @@ export class GameEngine {
       nitro: (on) => send('nitro', { on }),
       drift: (on) => send('drift', { on }),
       overdrive: (on) => send('overdrive', { on }),
+      slingshot: (points, combo) => send('slingshot', { points, combo }),
+      piece: (kind, stage, points) => send('piece', { kind, stage, points, side: this.sim.driveSide }),
     };
   }
 
@@ -606,8 +629,14 @@ export class GameEngine {
     const { bus, hud, render, sim } = this;
     bus.on('nearMiss', (e) => {
       hud.nearMiss(e, this.anchor);
-      this.buzz(e.insane ? 28 : 12);
+      this.buzz(e.kind === 'near' ? 12 : 28);
     });
+    bus.on('slingshot', (e) => {
+      hud.slingshot(e.points, this.anchor);
+      render.camera.fling();
+      this.buzz(24);
+    });
+    bus.on('piece', (e) => hud.piece(e.kind, e.stage, e.points, e.side));
     bus.on('comboBreak', (e) => hud.comboLost(e.from, performance.now()));
     bus.on('scrape', (e) => {
       render.scrapeFx(sim, e.side, e.hard);
@@ -703,6 +732,9 @@ export class GameEngine {
     this.render.lightning.soft = s.calmLights;
     this.render.camera.view = s.view;
     this.hud.setView(s.view);
+    this.hud.setMode(s.drive);
+    // Heard at once, even when it is changed in the middle of a run.
+    this.sim.player.mode = s.drive;
     this.applySide();
     if (changed === 'side' && this.fsm.state === 'MENU') this.fillMenuRoad();
     document.documentElement.classList.toggle('still', s.reducedMotion);

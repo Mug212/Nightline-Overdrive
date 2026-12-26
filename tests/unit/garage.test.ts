@@ -13,11 +13,11 @@ const rich = (credits: number): { g: Garage; saves: () => number } => {
 
 describe('pay', () => {
   it('adds up, line by line', () => {
-    const p = runPay({ distance: 3200, nearMisses: 12, insane: 2, overdrives: 1 });
-    expect(p).toEqual({ distance: 192, near: 120, insane: 60, overdrive: 150, total: 522 });
+    const p = runPay({ distance: 3200, nearMisses: 17, insane: 2, overdrives: 1, threads: 2, ghosts: 1, kisses: 1, lasts: 1, slingshots: 2, pieces: 3 });
+    expect(p).toEqual({ distance: 192, near: 120, insane: 60, overdrive: 150, named: 210, pieces: 135, total: 867 });
   });
   it('is never negative and never NaN', () => {
-    expect(runPay({ distance: NaN, nearMisses: 0, insane: 3, overdrives: -1 }).total).toBe(90);
+    expect(runPay({ distance: NaN, nearMisses: 0, insane: 3, overdrives: -1, threads: 0, ghosts: 0, kisses: 0, lasts: 0, slingshots: 0, pieces: NaN }).total).toBe(90);
   });
 });
 

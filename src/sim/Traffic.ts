@@ -1,14 +1,16 @@
 import { LANES, LANE_W, laneCentre } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
-import { VEHICLES } from '../config/vehicles';
-import { clamp, lerp, smoothstep } from '../core/math';
+import { type Region, VEHICLES } from '../config/vehicles';
+import { approach, clamp, lerp, smoothstep } from '../core/math';
 import type { Rng } from '../core/Rng';
-import type { Player } from './Player';
-import { LaneState, type Vehicle } from './types';
+import type { Player, Works } from './Player';
+import { LaneState, type PieceKind, type Vehicle } from './types';
 
 export const MAX_VEHICLES = 56;
 const PAINTS = 8;
 const PARKED_BEHIND = 160;
+/** Tunnels line up with the pieces the roadside is made of. */
+const CHUNK_LENGTH = 160;
 
 const newVehicle = (): Vehicle => ({
   active: false,
@@ -32,6 +34,14 @@ const newVehicle = (): Vehicle => ({
   wanderPhase: 0,
   paint: 0,
   minGap: Infinity,
+  maxGap: 0,
+  ttc: Infinity,
+  dodge: Infinity,
+  staged: false,
+  halted: false,
+  hazard: false,
+  edge: 0,
+  edgeTo: 0,
   settled: false,
   yaw: 0,
   yawRate: 0,
@@ -53,6 +63,14 @@ export class Traffic {
   private lastLane: [number, number] = [0, 0];
   /** Menu scene: the player is parked, so traffic on their side has to arrive from behind. */
   parked = false;
+  region: Region = 'world';
+  /** The set piece that is on, and the stretch of road it covers. */
+  readonly staged: { kind: PieceKind | null; from: number; to: number } = { kind: null, from: 0, to: 0 };
+  readonly works: Works = { on: false, s0: 0, s1: 0, side: 1 };
+  readonly tunnel = { on: false, s0: 0, s1: 0 };
+  /** Vehicles of the set piece that have yet to be put on the road. */
+  private left = 0;
+  side: 1 | -1 = 1;
 
   constructor(private rng: Rng) {}
 
@@ -66,6 +84,51 @@ export class Traffic {
     this.nextId = 1;
     this.gap = [0, 0];
     this.lastLane = [0, 0];
+    this.unstage();
+    this.works.on = this.tunnel.on = false;
+  }
+
+  /** Middle of the way through the parted rows, m from the middle of the road. NaN when there is none. */
+  corridor(player: Player): number {
+    if (this.staged.kind !== 'sea') return NaN;
+    const { from, to } = this.staged;
+    return from - player.s < Math.max(player.v, 20) * 2.2 && player.s < to + 6 ? this.side * LANE_W : NaN;
+  }
+
+  /** Puts a set piece on the road, far enough ahead that everyone in between is gone when the player gets there. */
+  stage(kind: PieceKind, player: Player): void {
+    const D = TUNING.director, T = TUNING.traffic;
+    this.unstage();
+    let lead: Vehicle | null = null;
+    for (const c of this.cars) if (c.active && c.dir === 1 && (!lead || c.s > lead.s)) lead = c;
+    const far = Math.max(T.spawnAhead, lead ? lead.s - player.s : 0);
+    const v = lead?.v ?? T.innerLaneKmh * KMH;
+    // Where the player catches up with the farthest car, so that nobody has to queue at an obstacle.
+    const caught = player.s + (far * player.topSpeed) / Math.max(player.topSpeed - v, 20);
+    const st = this.staged;
+    st.kind = kind;
+    if (kind === 'works') {
+      st.from = caught + D.clearRun;
+      st.to = st.from + D.worksLength;
+      Object.assign(this.works, { on: true, s0: st.from, s1: st.to, side: this.side });
+    } else if (kind === 'stalled') {
+      st.from = st.to = caught + D.clearRun;
+      this.left = 1;
+    } else if (kind === 'tunnel') {
+      st.from = Math.ceil((player.s + T.spawnAhead * 1.25) / CHUNK_LENGTH) * CHUNK_LENGTH;
+      st.to = st.from + D.tunnelChunks * CHUNK_LENGTH;
+      Object.assign(this.tunnel, { on: true, s0: st.from, s1: st.to });
+    } else {
+      // A convoy too close to the car behind it would make everyone queue up and shut both lanes.
+      const room = Traffic.weaveGap(D.convoyKmh * KMH, 1, player) * 1.5;
+      st.from = st.to = (lead ? lead.s + lead.halfL : player.s) + (kind === 'sea' ? 280 : room);
+      this.left = kind === 'sea' ? D.seaPairs * 2 : D.convoy;
+    }
+  }
+
+  unstage(): void {
+    this.staged.kind = null;
+    this.left = 0;
   }
 
   /** Bumper-to-bumper distance the player needs to weave between two staggered cars. */
@@ -77,17 +140,73 @@ export class Traffic {
   }
 
   step(dt: number, time: number, player: Player, driveSide: 1 | -1, difficulty: number): void {
+    if (this.works.on && player.s > this.works.s1 + 60) this.works.on = false;
+    if (this.tunnel.on && player.s > this.tunnel.s1 + 120) this.tunnel.on = false;
+    this.spawnStaged(driveSide);
+    if (this.staged.kind) this.follow(player);
     this.spawnStream(1, player, driveSide, difficulty);
     this.spawnStream(-1, player, driveSide, difficulty);
     const T = TUNING.traffic;
     for (const c of this.cars) {
       if (!c.active) continue;
       this.drive(c, dt, player, difficulty);
-      if (c.dir === 1 && c.yawRate === 0) this.changeLanes(c, dt, player, driveSide, difficulty);
+      if (c.dir === 1 && c.yawRate === 0 && !c.staged) this.changeLanes(c, dt, player, driveSide, difficulty);
       this.steer(c, dt, time);
       const rel = c.s - player.s;
       const behind = this.parked ? PARKED_BEHIND + 80 : T.despawnBehind;
-      if (rel < -behind - c.halfL || rel > T.spawnAhead * 1.7) c.active = false;
+      if (rel < -behind - c.halfL || (rel > T.spawnAhead * 1.7 && !c.staged)) c.active = false;
+    }
+  }
+
+  // --- Set pieces -----------------------------------------------------------------------------
+
+  private spawnStaged(driveSide: 1 | -1): void {
+    const st = this.staged, D = TUNING.director;
+    while (this.left > 0) {
+      const slot = this.cars.find(isFree);
+      if (!slot) return;
+      const kind = st.kind!;
+      const total = kind === 'sea' ? D.seaPairs * 2 : kind === 'convoy' ? D.convoy : 1;
+      const i = total - this.left;
+      const spec = this.pickType(0.6, kind === 'convoy');
+      const type = VEHICLES[spec]!;
+      // The two cars of a pair stand side by side, almost.
+      const pair = kind === 'sea' && i % 2 === 1;
+      const s = i === 0 ? st.from + type.halfL : pair ? st.to - type.halfL - this.rng.range(0, 1) : st.to + type.halfL + (kind === 'sea' ? this.rng.range(9, 13) : this.rng.range(18, 25));
+      const lane = laneIndex(kind === 'sea' && i % 2 === 0, 1, driveSide);
+      const v = kind === 'stalled' ? 0 : (kind === 'sea' ? D.seaKmh : D.convoyKmh) * KMH;
+      this.put(slot, spec, 1, lane, s, v);
+      slot.staged = true;
+      slot.halted = slot.hazard = kind === 'stalled';
+      if (kind === 'stalled') slot.edge = slot.edgeTo = 0.3 * driveSide;
+      st.to = Math.max(st.to, s + type.halfL);
+      this.left--;
+    }
+  }
+
+  /** The stretch a moving set piece covers moves with it. */
+  private follow(player: Player): void {
+    const st = this.staged;
+    if (st.kind !== 'sea' && st.kind !== 'convoy') return;
+    let from = Infinity, to = -Infinity;
+    for (const c of this.cars) {
+      if (!c.active || !c.staged) continue;
+      from = Math.min(from, c.s - c.halfL);
+      to = Math.max(to, c.s + c.halfL);
+    }
+    if (to < from) return;
+    st.from = from;
+    st.to = to;
+    if (st.kind !== 'sea') return;
+    for (const c of this.cars) {
+      if (!c.active || c.dir !== 1) continue;
+      // Whoever has caught up with the rows joins them.
+      if (!c.staged && (c.s < from - 90 || c.s > to)) continue;
+      const closing = Math.max(player.v - c.v, 8);
+      if ((c.s - c.halfL - player.s) / closing < TUNING.director.seaPartAt) {
+        c.hazard = true;
+        c.edgeTo = Math.sign(laneCentre(c.lane) - this.side * LANE_W) * TUNING.director.seaPart;
+      }
     }
   }
 
@@ -102,10 +221,12 @@ export class Traffic {
       const way = fromBehind ? -1 : 1;
       for (const c of this.cars) if (c.active && c.dir === dir && (!lead || (c.s - lead.s) * way > 0)) lead = c;
       if (lead && (lead.s - player.s) * way > (fromBehind ? PARKED_BEHIND : T.spawnAhead)) return;
+      // Nobody is put into the roadworks or right behind them.
+      if (dir === 1 && this.works.on && this.works.s1 + 60 > player.s + T.spawnAhead) return;
       const slot = this.cars.find(isFree);
       if (!slot) return;
 
-      const spec = this.pickType(difficulty);
+      const spec = this.pickType(difficulty, false);
       const type = VEHICLES[spec]!;
       const sameLane = lead !== null && this.rng.chance(T.sameLaneChance);
       const inner = sameLane ? this.lastLane[k] : this.rng.chance(0.5) && lead === null ? 1 : 1 - this.lastLane[k];
@@ -121,29 +242,39 @@ export class Traffic {
         s = player.s + first + type.halfL;
       } else {
         this.gap[k] = sameLane ? this.rng.range(20, 46) : this.streamGap(dir, cruise, difficulty, player);
-        s = lead.s + (lead.halfL + type.halfL + this.gap[k]) * way;
+        // After a set piece the road stays open for a moment.
+        if (lead.staged) this.gap[k] = Math.max(this.gap[k]!, 110);
+        s = lead.s + (lead.halfL + type.halfL + this.gap[k]!) * way;
       }
-
-      slot.active = true;
-      slot.id = this.nextId++;
-      slot.type = spec;
-      slot.dir = dir;
-      slot.halfL = type.halfL;
-      slot.halfW = type.halfW;
-      slot.s = slot.prevS = s;
-      slot.lane = slot.fromLane = lane;
-      slot.d = slot.prevD = laneCentre(lane);
-      slot.v = slot.cruise = cruise;
-      slot.laneState = LaneState.Cruise;
-      slot.laneT = 0;
-      slot.accel = 0;
-      slot.braking = false;
-      slot.wanderPhase = this.rng.range(0, Math.PI * 2);
-      slot.paint = this.rng.int(PAINTS);
-      slot.minGap = Infinity;
-      slot.settled = false;
-      slot.yaw = slot.yawRate = slot.slide = 0;
+      if (dir === 1 && this.works.on) s = Math.max(s, this.works.s1 + 60);
+      this.put(slot, spec, dir, lane, s, cruise);
     }
+  }
+
+  private put(slot: Vehicle, spec: number, dir: 1 | -1, lane: number, s: number, cruise: number): void {
+    const type = VEHICLES[spec]!;
+    slot.active = true;
+    slot.id = this.nextId++;
+    slot.type = spec;
+    slot.dir = dir;
+    slot.halfL = type.halfL;
+    slot.halfW = type.halfW;
+    slot.s = slot.prevS = s;
+    slot.lane = slot.fromLane = lane;
+    slot.d = slot.prevD = laneCentre(lane);
+    slot.v = slot.cruise = cruise;
+    slot.laneState = LaneState.Cruise;
+    slot.laneT = 0;
+    slot.accel = 0;
+    slot.braking = false;
+    slot.wanderPhase = this.rng.range(0, Math.PI * 2);
+    slot.paint = this.rng.int(PAINTS);
+    slot.minGap = slot.ttc = slot.dodge = Infinity;
+    slot.maxGap = 0;
+    slot.staged = slot.halted = slot.hazard = false;
+    slot.edge = slot.edgeTo = 0;
+    slot.settled = false;
+    slot.yaw = slot.yawRate = slot.slide = 0;
   }
 
   private streamGap(dir: 1 | -1, cruise: number, difficulty: number, player: Player): number {
@@ -154,13 +285,18 @@ export class Traffic {
     return (player.topSpeed + cruise) * time * spread;
   }
 
-  private pickType(difficulty: number): number {
+  private pickType(difficulty: number, heavy: boolean): number {
+    const { region } = this;
+    const share = (i: number): number => {
+      const v = VEHICLES[i]!, w = v[region];
+      return w && (!heavy || v.heavy) ? lerp(w[0], w[1], difficulty) : 0;
+    };
     let total = 0;
-    for (const v of VEHICLES) total += lerp(v.weight[0], v.weight[1], difficulty);
+    for (let i = 0; i < VEHICLES.length; i++) total += share(i);
     let r = this.rng.next() * total;
     for (let i = 0; i < VEHICLES.length; i++) {
-      r -= lerp(VEHICLES[i]!.weight[0], VEHICLES[i]!.weight[1], difficulty);
-      if (r <= 0) return i;
+      const w = share(i);
+      if (w > 0 && (r -= w) <= 0) return i;
     }
     return 1;
   }
@@ -168,6 +304,11 @@ export class Traffic {
   // --- Driving --------------------------------------------------------------------------------
 
   private drive(c: Vehicle, dt: number, player: Player, difficulty: number): void {
+    if (c.halted && c.yawRate === 0) {
+      c.v = 0;
+      c.braking = false;
+      return;
+    }
     if (c.yawRate !== 0) {
       c.v = Math.max(0, c.v - 9 * dt);
       c.accel = -9;
@@ -185,7 +326,7 @@ export class Traffic {
       const room = centre - o.halfL - c.halfL;
       if (sharesLane(c, o)) {
         followA = Math.min(followA, idm(c.v, c.cruise, room, o.v, maxA));
-      } else if (c.dir === 1 && centre < 160 && c.s - player.s > -12) {
+      } else if (c.dir === 1 && !c.staged && centre < 160 && c.s - player.s > -12) {
         // Keep the weave gap open to the car ahead in the other lane by easing off. Fast drivers
         // must give way too, or they drift alongside a truck and close both lanes.
         const need = Traffic.weaveGap(c.v, difficulty, player) * 0.98;
@@ -203,9 +344,13 @@ export class Traffic {
         followA = Math.min(followA, idm(c.v, c.cruise, pc - player.halfL - c.halfL, pv, maxA));
       }
     }
+    // The end of a closed lane is as good as a standing car.
+    if (c.dir === 1 && this.works.on && c.s < this.works.s0 && laneCentre(c.lane) * this.works.side > LANE_W) {
+      followA = Math.min(followA, idm(c.v, c.cruise, this.works.s0 - c.s - c.halfL, 0, maxA));
+    }
     accel = clamp(Math.min(accel, followA), -9, maxA);
     c.accel = accel;
-    c.braking = c.braking ? accel < -0.5 : accel < -1.1;
+    c.braking = (c.staged && c.hazard) || (c.braking ? accel < -0.5 : accel < -1.1);
     c.v = Math.max(0, c.v + accel * dt);
   }
 
@@ -219,7 +364,8 @@ export class Traffic {
       c.slide *= slow;
       return;
     }
-    const wander = Math.sin(time * 0.7 + c.wanderPhase) * TUNING.traffic.wander;
+    if (c.edge !== c.edgeTo) c.edge = approach(c.edge, c.edgeTo, 0.95 * dt);
+    const wander = (c.staged ? 0.35 : 1) * Math.sin(time * 0.7 + c.wanderPhase) * TUNING.traffic.wander + c.edge;
     if (c.laneState === LaneState.Move) {
       const t = smoothstep(c.laneT / TUNING.traffic.laneChangeTime);
       c.d = lerp(laneCentre(c.fromLane), laneCentre(c.lane), t) + wander;

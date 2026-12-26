@@ -10,6 +10,10 @@ export const TUNING = {
     nitroCapKmh: 310,
     /** Braking never drops below this, so a run cannot stall. */
     brakeFloorKmh: 60,
+    /** With a pedal of your own you may go slower, but never stand in the road. */
+    pedalFloorKmh: 30,
+    /** Letting go of the accelerator in a gear of your own holds back more. */
+    engineBrake: 5,
     accel: 9.6, // m/s² at standstill, fades toward the cap
     accelCurve: 2, // higher holds the pull for longer
     nitroAccel: 17,
@@ -74,6 +78,13 @@ export const TUNING = {
     width: 1.15, // m off its centre line
     build: 0.9, // s to reach full effect
     pull: 3.4, // m/s² of extra acceleration
+    /** Slingshot: this much slipstream, and out from behind with no more road than this left. */
+    slingDraft: 0.38,
+    slingRoom: 15, // m
+    slingKick: 3.2, // m/s at once
+    slingTime: 1.1, // s of extra pull
+    slingAccel: 9,
+    slingNitro: 0.14,
   },
   scoring: {
     nearGap: 0.9, // m
@@ -81,6 +92,18 @@ export const TUNING = {
     minClosingKmh: 30,
     nearPoints: 100,
     insanePoints: 250,
+    /** Named passes. Counted before the combo and the double for the wrong side. */
+    threadPoints: 400,
+    kissPoints: 300,
+    ghostPoints: 350,
+    lastPoints: 450,
+    slingPoints: 200,
+    piecePoints: 500,
+    /** Two cars within this time, one on each side, are one gap. */
+    threadTime: 0.3, // s
+    /** Out of the way with less than this left before the impact. */
+    lastSecond: 0.25, // s
+    lastGap: 2, // m
     pointsPerMetre: 1,
     oncomingMultiplier: 2,
     comboMax: 10,
@@ -101,6 +124,9 @@ export const TUNING = {
     perNear: 12,
     perInsane: 30,
     perOverdrive: 150,
+    /** Each named pass, and each slingshot. */
+    perNamed: 30,
+    perPiece: 45,
   },
   collision: {
     hitboxScale: 0.88,
@@ -148,6 +174,29 @@ export const TUNING = {
     /** A lane change must finish at least this long before the player arrives. */
     reactionWindow: 1.1,
     wander: 0.1,
+  },
+  /** Waves of traffic, and the set pieces between them. */
+  director: {
+    firstBuild: 10, // s
+    build: 9,
+    buildFrom: 0.72,
+    calm: 0.55,
+    warnSeconds: 5.5,
+    giveUp: 60,
+    /** Room for the cars in front to be caught up with before a standing obstacle. */
+    clearRun: 170, // m
+    worksTaper: 75,
+    worksLength: 190,
+    /** The open lane keeps this much beyond its line. */
+    worksGrace: 0.35,
+    convoy: 5,
+    convoyKmh: 78,
+    seaPairs: 6,
+    seaKmh: 66,
+    /** How far each row moves over, and how long before the player arrives. */
+    seaPart: 0.78, // m
+    seaPartAt: 3.6, // s
+    tunnelChunks: 2,
   },
   crash: {
     slowMo: 0.32,

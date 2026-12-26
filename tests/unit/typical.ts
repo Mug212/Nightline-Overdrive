@@ -40,5 +40,5 @@ export const outing = (seed: number, skill: number): Outing => {
     sim.step(input);
   }
   const s = sim.scoring;
-  return { seconds: sim.time, near: s.nearMisses, overdrives: s.overdrives, pay: runPay({ distance: s.distance, nearMisses: s.nearMisses, insane: s.insane, overdrives: s.overdrives }).total };
+  return { seconds: sim.time, near: s.nearMisses, overdrives: s.overdrives, pay: runPay(s.summary(sim.time)).total };
 };

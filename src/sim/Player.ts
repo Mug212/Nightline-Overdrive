@@ -1,12 +1,16 @@
 import { CARS, type PlayerCar } from '../config/vehicles';
-import { BARRIER_D, curvatureAt } from '../config/road';
+import { BARRIER_D, curvatureAt, LANE_W } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
-import { approach, clamp } from '../core/math';
-import type { DriveInput, SimSink } from './types';
+import { approach, clamp, lerp } from '../core/math';
+import type { DriveInput, DriveMode, SimSink } from './types';
 
 /** Top speed of each gear, km/h. */
 const GEARS = [72, 108, 146, 188, 232, 278, 330];
+export const TOP_GEAR = GEARS.length;
 const DOWNSHIFT_MARGIN = 14;
+
+/** Roadworks that take the outer lane away. side is where that lane is: 1 right, -1 left. */
+export interface Works { on: boolean; s0: number; s1: number; side: 1 | -1 }
 
 export class Player {
   car: PlayerCar = CARS.coupe;
@@ -50,6 +54,12 @@ export class Player {
   pull = 0;
   /** 0 to 1 while tucked in behind a vehicle. */
   draft = 0;
+  /** Seconds of slingshot left. */
+  sling = 0;
+  /** Automatic, a pedal of your own, or pedal and gears. */
+  mode: DriveMode = 'auto';
+  /** Set by the simulation: roadworks move the edge of the road in. */
+  works: Works | null = null;
   /** 0 is a clean car, 1 is a wreck. */
   damage = 0;
   sinceTouch = 99;
@@ -77,7 +87,7 @@ export class Player {
     this.nitro = TUNING.nitro.start;
     this.nitroOn = this.braking = this.drifting = this.crashed = false;
     this.nitroArmed = true;
-    this.draft = this.damage = this.pull = 0;
+    this.draft = this.damage = this.pull = this.sling = 0;
     this.sinceTouch = 99;
     this.crashTime = this.shiftT = this.barrierTick = 0;
     this.gear = 1;
@@ -102,6 +112,19 @@ export class Player {
   /** Speed the engine alone can hold, m/s. */
   get topSpeed(): number {
     return TUNING.speed.softCapKmh * KMH * this.car.stats.top;
+  }
+
+  /** The slowest the brakes will bring it to, m/s. */
+  get floor(): number {
+    return (this.mode === 'auto' ? TUNING.speed.brakeFloorKmh : TUNING.speed.pedalFloorKmh) * KMH;
+  }
+
+  /** Out from behind a truck at the last moment. */
+  slingshot(): void {
+    const D = TUNING.draft;
+    this.sling = D.slingTime;
+    this.v += D.slingKick;
+    this.addNitro(D.slingNitro);
   }
 
   get kmh(): number {
@@ -190,7 +213,8 @@ export class Player {
     const N = TUNING.nitro;
     const { stats } = this.car;
     const cap = this.topSpeed;
-    const floor = T.brakeFloorKmh * KMH;
+    const floor = this.floor;
+    this.sling = Math.max(0, this.sling - dt);
 
     // Nitro must be released and pressed again after running dry, so it does not stutter.
     if (!input.nitro) this.nitroArmed = true;
@@ -212,20 +236,45 @@ export class Player {
       this.nitro = Math.max(0, this.nitro - (N.burnPerSec / stats.tank) * dt);
       a = T.nitroAccel * Math.max(0, 1 - Math.pow(this.v / (T.nitroCapKmh * KMH * stats.top), 4));
     } else if (this.v > cap) {
-      a = -(this.v - cap) * T.overCapDrag - 0.8;
+      a = this.sling > 0 ? 0 : -(this.v - cap) * T.overCapDrag - 0.8;
     } else if (input.throttle) {
-      a = T.accel * stats.accel * (1 - Math.pow(this.v / cap, T.accelCurve));
+      a = T.accel * stats.accel * (1 - Math.pow(this.v / cap, T.accelCurve)) * this.torque();
       if (this.shiftT > 0) a *= 1 - T.shiftCutDepth;
       a += this.draft * TUNING.draft.pull * stats.draft * Math.max(0, 1 - this.v / (cap * 1.08));
     } else {
-      a = this.v > floor ? -T.coastDecel : 0;
+      a = this.v > floor ? -(this.mode === 'gears' ? T.engineBrake * (0.4 + this.rpm) : T.coastDecel) : Math.min(2, (floor - this.v) / dt);
     }
+    if (this.sling > 0 && !input.brake) a += TUNING.draft.slingAccel * Math.max(0, 1 - this.v / (cap * 1.14));
+    // The limiter: a gear held too long stops pulling.
+    if (this.mode === 'gears' && a > 0 && this.v >= GEARS[this.gear - 1]! * KMH) a = 0;
     this.shiftT = Math.max(0, this.shiftT - dt);
     const before = this.v;
     this.v = Math.max(0, this.v + a * dt);
     if (input.brake && before > floor && this.v < floor) this.v = floor;
     this.accel = (this.v - before) / dt;
-    this.stepGearbox(sink);
+    if (this.mode === 'gears') this.stepLever(input, sink);
+    else this.stepGearbox(sink);
+  }
+
+  /** How well the engine pulls in a gear of the player's choice: weakly when it is too high for the speed. */
+  private torque(): number {
+    if (this.mode !== 'gears' || this.gear === 1) return 1;
+    return clamp(this.kmh / (GEARS[this.gear - 2]! * 0.8), 0.22, 1);
+  }
+
+  /** Gears by hand. A change down that would tear the engine apart is refused, and it never stalls. */
+  private stepLever(input: DriveInput, sink: SimSink): void {
+    const kmh = this.kmh;
+    if (input.shift > 0 && this.gear < GEARS.length) {
+      // Changed at the top of the gear, it hardly loses any time.
+      this.shiftT = TUNING.speed.shiftCut * (this.rpm > 0.88 ? 0.4 : 1.6);
+      this.gear++;
+      sink.gear(this.gear, true);
+    } else if ((input.shift < 0 && this.gear > 1 && kmh < GEARS[this.gear - 2]! * 1.03) || (this.gear > 1 && kmh < GEARS[this.gear - 2]! * 0.36)) {
+      this.gear--;
+      sink.gear(this.gear, false);
+    }
+    this.updateRpm(kmh);
   }
 
   private stepGearbox(sink: SimSink): void {
@@ -247,13 +296,20 @@ export class Player {
   }
 
   /** How far out the car can sit before a corner touches, given how far it is turned. */
-  private barrierLimit(angle: number): number {
-    return BARRIER_D - this.halfW * Math.abs(Math.cos(angle)) - this.halfL * 0.92 * Math.abs(Math.sin(angle));
+  private barrierLimit(angle: number, side = 0): number {
+    return this.edge(side) - this.halfW * Math.abs(Math.cos(angle)) - this.halfL * 0.92 * Math.abs(Math.sin(angle));
+  }
+
+  /** Where the road ends on a side, m from its middle. */
+  edge(side: number): number {
+    const w = this.works, D = TUNING.director;
+    if (!w?.on || side !== w.side || this.s < w.s0 || this.s > w.s1) return BARRIER_D;
+    return lerp(BARRIER_D, LANE_W + D.worksGrace, clamp((this.s - w.s0) / D.worksTaper, 0, 1));
   }
 
   private stepBarrier(dt: number, sink: SimSink): void {
     const C = TUNING.collision;
-    const limit = this.barrierLimit(this.driftAngle);
+    const limit = this.barrierLimit(this.driftAngle, Math.sign(this.d));
     this.barrierTick = Math.max(0, this.barrierTick - dt);
     this.touchedBarrier = Math.abs(this.d) > limit;
     if (!this.touchedBarrier) return;
@@ -269,7 +325,7 @@ export class Player {
       if (outward > 3) this.hurt(C.damageBarrier * Math.min(1, outward / 6));
     } else {
       this.vl = Math.min(outward, 0) * side;
-      if (this.v > TUNING.speed.brakeFloorKmh * KMH) this.v -= C.barrierDragPerSec * dt;
+      if (this.v > this.floor) this.v -= C.barrierDragPerSec * dt;
       if (this.barrierTick === 0) {
         this.barrierTick = 0.2;
         sink.scrape(side, false, true);

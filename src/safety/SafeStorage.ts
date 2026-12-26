@@ -1,7 +1,9 @@
 import { CHOICES, type WeatherChoice } from '../config/weather';
 import { newOwned, type Owned, parseOwned } from '../services/Garage';
+import { type MissionSave, newMissions, parseMissions } from '../services/Missions';
 import type { SideSetting } from '../services/Outside';
 import { parseSavedPlace, type SavedPlace } from '../services/WeatherSync';
+import type { DriveMode } from '../sim/types';
 
 /** The part of Storage we use, so tests can pass a broken one. */
 export interface StorageLike {
@@ -16,6 +18,7 @@ export interface SaveData {
   settings: Settings;
   where: SavedPlace;
   garage: Owned;
+  missions: MissionSave;
 }
 
 export type TouchScheme = 'slide' | 'buttons' | 'tilt';
@@ -25,7 +28,8 @@ export type ViewSetting = 'chase' | 'hood' | 'cockpit' | 'heli';
 
 export interface Settings {
   touch: TouchScheme;
-  autoThrottle: boolean;
+  /** Who works the accelerator and the gears. */
+  drive: DriveMode;
   quality: QualitySetting;
   reducedMotion: boolean;
   haptics: boolean;
@@ -41,22 +45,29 @@ export interface Settings {
   musicVolume: number;
 }
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const defaultSave = (): SaveData => ({
   version: SAVE_VERSION,
   best: 0,
   runs: 0,
   settings: {
-    touch: 'slide', autoThrottle: true, quality: 'auto', reducedMotion: false, haptics: true, calmLights: false,
+    touch: 'slide', drive: 'auto', quality: 'auto', reducedMotion: false, haptics: true, calmLights: false,
     weather: 'live', view: 'chase', side: 'auto', volume: 0.8, engineVolume: 0.8, effectsVolume: 0.9, musicVolume: 0.75,
   },
   where: { place: null, cache: null },
   garage: newOwned(),
+  missions: newMissions(),
 });
 
-/** Each entry upgrades a save from that version to the next. Empty while the schema is at version 1. */
-const MIGRATIONS: Record<number, (d: Record<string, unknown>) => Record<string, unknown>> = {};
+/** Each entry upgrades a save from that version to the next. */
+const MIGRATIONS: Record<number, (d: Record<string, unknown>) => Record<string, unknown>> = {
+  // The throttle was a yes or no before gears could be changed by hand.
+  1: (d) => {
+    const s = d.settings as Record<string, unknown> | undefined;
+    return s && typeof s === 'object' ? { ...d, settings: { ...s, drive: s.autoThrottle === false ? 'pedal' : 'auto' } } : d;
+  },
+};
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback;
@@ -87,7 +98,7 @@ export const parseSave = (raw: string | null): SaveData => {
     runs: count(data.runs),
     settings: {
       touch: pick(s.touch, ['slide', 'buttons', 'tilt'], base.settings.touch),
-      autoThrottle: bool(s.autoThrottle, base.settings.autoThrottle),
+      drive: pick(s.drive, ['auto', 'pedal', 'gears'], base.settings.drive),
       quality: pick(s.quality, ['auto', 'low', 'medium', 'high'], base.settings.quality),
       reducedMotion: bool(s.reducedMotion, base.settings.reducedMotion),
       haptics: bool(s.haptics, base.settings.haptics),
@@ -102,6 +113,7 @@ export const parseSave = (raw: string | null): SaveData => {
     },
     where: parseSavedPlace(data.where),
     garage: parseOwned(data.garage),
+    missions: parseMissions(data.missions),
   };
 };
 

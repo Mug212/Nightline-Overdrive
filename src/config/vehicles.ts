@@ -1,4 +1,8 @@
-export type VehicleKind = 'hatch' | 'sedan' | 'suv' | 'van' | 'semi' | 'bus' | 'police';
+export type VehicleKind =
+  | 'hatch' | 'sedan' | 'suv' | 'van' | 'semi' | 'bus' | 'police'
+  | 'mini' | 'zip' | 'premium' | 'cross' | 'midsuv' | 'ladder' | 'taxi' | 'auto' | 'tempo' | 'truck' | 'tipper' | 'citybus';
+/** Whose roads these are. It decides what drives on them, how the street looks and what the boards say. */
+export type Region = 'world' | 'india';
 
 export interface VehicleSpec {
   kind: VehicleKind;
@@ -7,18 +11,34 @@ export interface VehicleSpec {
   height: number;
   /** Relative to lane flow speed. */
   pace: number;
-  /** Spawn weight early and late in a run. */
-  weight: [number, number];
+  /** Spawn weight early and late in a run, where it is found. */
+  world?: [number, number];
+  india?: [number, number];
+  /** Truck or bus: long, slow to stop, and worth a slipstream. */
+  heavy?: boolean;
 }
 
+/** Real sizes. The shapes are of the kind seen on each road, the names and badges are nobody's. The first four also park at the kerb. */
 export const VEHICLES: readonly VehicleSpec[] = [
-  { kind: 'hatch', halfL: 1.95, halfW: 0.87, height: 1.48, pace: 1.0, weight: [26, 18] },
-  { kind: 'sedan', halfL: 2.3, halfW: 0.91, height: 1.42, pace: 1.02, weight: [30, 24] },
-  { kind: 'suv', halfL: 2.35, halfW: 0.97, height: 1.74, pace: 1.0, weight: [20, 18] },
-  { kind: 'van', halfL: 2.65, halfW: 1.0, height: 2.15, pace: 0.96, weight: [12, 14] },
-  { kind: 'semi', halfL: 7.8, halfW: 1.25, height: 3.9, pace: 0.88, weight: [6, 15] },
-  { kind: 'bus', halfL: 5.8, halfW: 1.24, height: 3.15, pace: 0.9, weight: [4, 8] },
-  { kind: 'police', halfL: 2.4, halfW: 0.93, height: 1.46, pace: 1.04, weight: [2, 3] },
+  { kind: 'hatch', halfL: 1.95, halfW: 0.87, height: 1.48, pace: 1.0, world: [26, 18] },
+  { kind: 'sedan', halfL: 2.3, halfW: 0.91, height: 1.42, pace: 1.02, world: [30, 24], india: [9, 8] },
+  { kind: 'suv', halfL: 2.35, halfW: 0.97, height: 1.74, pace: 1.0, world: [20, 18] },
+  { kind: 'van', halfL: 2.65, halfW: 1.0, height: 2.15, pace: 0.96, world: [12, 14], india: [4, 4] },
+  { kind: 'semi', halfL: 7.8, halfW: 1.25, height: 3.9, pace: 0.88, heavy: true, world: [6, 15] },
+  { kind: 'bus', halfL: 5.8, halfW: 1.24, height: 3.15, pace: 0.9, heavy: true, world: [4, 8] },
+  { kind: 'police', halfL: 2.4, halfW: 0.93, height: 1.46, pace: 1.04, world: [2, 3], india: [1.5, 2] },
+  { kind: 'mini', halfL: 1.74, halfW: 0.75, height: 1.5, pace: 0.96, india: [11, 7] },
+  { kind: 'zip', halfL: 1.93, halfW: 0.86, height: 1.52, pace: 1.02, india: [16, 12] },
+  { kind: 'premium', halfL: 1.995, halfW: 0.88, height: 1.5, pace: 1.03, india: [10, 9] },
+  { kind: 'cross', halfL: 2.0, halfW: 0.89, height: 1.62, pace: 1.01, india: [11, 9] },
+  { kind: 'midsuv', halfL: 2.16, halfW: 0.89, height: 1.64, pace: 1.02, india: [14, 12] },
+  { kind: 'ladder', halfL: 2.28, halfW: 0.92, height: 1.9, pace: 1.0, india: [9, 10] },
+  { kind: 'taxi', halfL: 2.0, halfW: 0.86, height: 1.5, pace: 0.98, india: [8, 6] },
+  { kind: 'auto', halfL: 1.32, halfW: 0.66, height: 1.72, pace: 0.86, india: [13, 11] },
+  { kind: 'tempo', halfL: 1.9, halfW: 0.76, height: 1.86, pace: 0.9, india: [6, 7] },
+  { kind: 'truck', halfL: 4.5, halfW: 1.22, height: 3.2, pace: 0.86, heavy: true, india: [5, 12] },
+  { kind: 'tipper', halfL: 3.6, halfW: 1.24, height: 3.05, pace: 0.86, heavy: true, india: [3, 7] },
+  { kind: 'citybus', halfL: 5.7, halfW: 1.25, height: 3.1, pace: 0.9, heavy: true, india: [4, 8] },
 ];
 
 export const CAR_IDS = ['coupe', 'drift', 'track', 'hyper'] as const;

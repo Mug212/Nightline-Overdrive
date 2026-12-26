@@ -1,4 +1,5 @@
 import type { Sim } from '../sim/Sim';
+import type { PieceKind } from '../sim/types';
 import { t, type TextKey } from './i18n';
 
 /** How long a headline stays, ms, so it can be read. */
@@ -29,6 +30,12 @@ export class News {
   reset(): void {
     this.until = 0;
     this.shown = '';
+  }
+
+  /** A set piece is news of its own. */
+  piece(kind: PieceKind): void {
+    this.until = 0;
+    this.show(`news_${kind}`, performance.now());
   }
 
   update(sim: Sim, now: number): void {

@@ -1,12 +1,18 @@
 import type { NearMissEvent } from '../core/events';
 import type { ViewSetting } from '../safety/SafeStorage';
+import type { Mission } from '../services/Missions';
+import type { DriveMode, PieceKind } from '../sim/types';
 import type { Sim } from '../sim/Sim';
 import { TUNING } from '../config/tuning';
-import { fmt, t } from './i18n';
+import { TOP_GEAR } from '../sim/Player';
+import { fmt, t, type TextKey } from './i18n';
 import { icon, type IconName } from './icons';
+import { missionText } from './missionList';
 import { News } from './News';
 
 const POPS = 4;
+/** Seconds a road sign and a mission notice stay. */
+const SIGN_MS = 3200;
 
 const make = (root: HTMLElement, cls: string, html = ''): HTMLElement => {
   const el = document.createElement('div');
@@ -44,10 +50,12 @@ export class Hud {
   private overName: HTMLElement;
   private overShown = 0;
   private viewName: HTMLElement;
+  private sign: HTMLElement;
+  private toast: HTMLElement;
   private news: News;
   private pops: HTMLElement[] = [];
   private popNext = 0;
-  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, nitro: -1, body: -1, combo: -1, drain: -1, late: false, x: -1, y: -1 };
+  private shown = { score: -1, dist: -1, kmh: -1, gear: -1, nitro: -1, body: -1, combo: -1, drain: -1, late: false, up: false, x: -1, y: -1 };
   private lostUntil = 0;
   private tick = 0;
 
@@ -77,6 +85,10 @@ export class Hud {
     for (let i = 0; i < POPS; i++) this.pops.push(make(this.el, 'pop'));
     this.count = make(this.el, 'count');
     this.viewName = make(this.el, 'viewName');
+    this.sign = make(this.el, 'roadSign');
+    this.sign.setAttribute('role', 'status');
+    this.toast = make(this.el, 'toast');
+    this.toast.setAttribute('role', 'status');
     this.news = new News(this.el);
     const button = (cls: string, label: string, name: IconName, act: () => void): void => {
       const b = document.createElement('button');
@@ -99,6 +111,8 @@ export class Hud {
       this.nitroFx.classList.remove('on');
       this.combo.classList.remove('on', 'lost', 'over');
       this.overName.classList.remove('go');
+      this.sign.classList.remove('go');
+      this.toast.classList.remove('go');
       this.glow(0);
     }
   }
@@ -109,6 +123,28 @@ export class Hud {
     if (!announce) return;
     this.viewName.textContent = t(`view_${view}`);
     replay(this.viewName, 'go');
+  }
+
+  setMode(mode: DriveMode): void {
+    this.el.dataset.drive = mode;
+  }
+
+  /** What comes next on this road, on a sign of its own, and what it paid afterwards. */
+  piece(kind: PieceKind, stage: 'ahead' | 'start' | 'clear', points: number, side: 1 | -1): void {
+    if (stage === 'start') return;
+    const el = this.sign, clear = stage === 'clear';
+    if (!clear) this.news.piece(kind);
+    el.classList.toggle('clear', clear);
+    // The closed lane is the outer one, so its side depends on the country.
+    const key: TextKey = clear ? 'pieceClear' : kind === 'works' ? (side === 1 ? 'piece_worksL' : 'piece_worksR') : `piece_${kind}`;
+    el.innerHTML = `${icon(clear ? 'check' : 'warn')}<span>${t(key)}</span>${clear ? `<b>+${fmt(points)}</b>` : ''}`;
+    el.style.setProperty('--ms', `${clear ? 1500 : SIGN_MS}ms`);
+    replay(el, 'go');
+  }
+
+  mission(m: Mission): void {
+    this.toast.innerHTML = `${icon('check')}<span><small>${t('missionDone')}</small>${missionText(m)}</span><b class="price">${icon('credits')}${fmt(m.pay)}</b>`;
+    replay(this.toast, 'go');
   }
 
   setPlace(city: string, clock: string): void {
@@ -133,6 +169,10 @@ export class Hud {
       const dist = Math.floor(S.distance / 10);
       if (dist !== w.dist) this.dist.textContent = `${((w.dist = dist) / 100).toFixed(2)} ${t('km')}`;
       if (p.gear !== w.gear) this.gear.textContent = String((w.gear = p.gear));
+      if (p.mode === 'gears') {
+        const up = p.rpm > 0.88 && p.gear < TOP_GEAR;
+        if (up !== w.up) this.el.classList.toggle('shiftUp', (w.up = up));
+      } else if (w.up) this.el.classList.toggle('shiftUp', (w.up = false));
       if (this.el.dataset.view === 'heli') this.news.update(sim, now);
     }
     const nitro = Math.round(p.nitro * 200) / 200;
@@ -177,21 +217,29 @@ export class Hud {
   }
 
   nearMiss(e: NearMissEvent, anchor: { x: number; y: number }): void {
+    this.pop(t(`pass_${e.kind}`), e.points, e.kind, e.oncoming, e.side, anchor);
+  }
+
+  slingshot(points: number, anchor: { x: number; y: number }): void {
+    this.pop(t('slingshot'), points, 'sling', false, 1, anchor);
+  }
+
+  private pop(name: string, points: number, kind: string, oncoming: boolean, side: number, anchor: { x: number; y: number }): void {
     const el = this.pops[this.popNext++ % POPS]!;
-    el.classList.toggle('insane', e.insane);
+    el.className = `pop ${kind}`;
     el.innerHTML = '';
-    el.append(t(e.insane ? 'insane' : 'nearMiss'), ' ');
+    el.append(name, ' ');
     const b = document.createElement('b');
-    b.textContent = `+${fmt(e.points)}`;
+    b.textContent = `+${fmt(points)}`;
     el.append(b);
-    if (e.oncoming) {
+    if (oncoming) {
       const tag = document.createElement('em');
       tag.textContent = `${t('oncoming')} x2`;
       el.append(tag);
     }
     // Shown on the side the car passed, clear of the lane ahead.
     const room = Math.min(innerWidth * 0.17, 190);
-    const x = Math.max(12, Math.min(innerWidth - 190, anchor.x + (e.side < 0 ? -room - 150 : room)));
+    const x = Math.max(12, Math.min(innerWidth - 190, anchor.x + (side < 0 ? -room - 150 : room)));
     el.style.left = `${Math.round(x)}px`;
     el.style.top = `${Math.round(anchor.y - innerHeight * 0.13)}px`;
     replay(el, 'go');

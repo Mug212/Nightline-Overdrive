@@ -5,6 +5,7 @@ import { clamp, damp, lerp } from '../core/math';
 import { Rng } from '../core/Rng';
 import type { Settings, ViewSetting } from '../safety/SafeStorage';
 import type { Sim } from '../sim/Sim';
+import type { PassKind } from '../sim/types';
 import { MAX_VEHICLES } from '../sim/Traffic';
 import type { Baked } from './bake';
 import { Band, type Mood } from './Band';
@@ -19,6 +20,16 @@ type Loop = (typeof LOOPS)[number];
 /** The pitch of the recorded chime, Hz. */
 const CHIME = 520;
 /** What each camera hears. cut and wrap are low-pass filters on the engine and on the outside world. */
+type Figure = readonly (readonly [step: number, up: number, pan: number, gain: number])[];
+/** What each kind of pass plays: sixteenth, semitones up, side, loudness. */
+const FIGURES: Record<PassKind, Figure> = {
+  near: [[0, 0, 0.25, 0.2]],
+  insane: [[0, 0, 0.25, 0.3], [1, 12, 0.25, 0.22]],
+  thread: [[0, 0, -0.8, 0.28], [0, 7, 0.8, 0.28], [2, 12, 0, 0.3]],
+  ghost: [[0, 12, 0.7, 0.3], [1, 7, 0.2, 0.22], [2, 0, -0.5, 0.18]],
+  kiss: [[0, 0, 0.6, 0.24], [1, 5, 0.3, 0.24], [2, 7, 0, 0.24], [3, 12, -0.2, 0.28]],
+  last: [[0, 0, 0, 0.3], [0.5, 12, 0, 0.3], [1, 0, 0, 0.26], [1.5, 12, 0, 0.32]],
+};
 const EARS: Record<ViewSetting, { engine: number; cut: number; outside: number; wrap: number; roof: number; rotor: number }> = {
   chase: { engine: 1, cut: 9000, outside: 0.8, wrap: 11000, roof: 0.1, rotor: 0 },
   hood: { engine: 0.95, cut: 6500, outside: 1.1, wrap: 12000, roof: 0.1, rotor: 0 },
@@ -381,10 +392,19 @@ export class Sound {
       if (!ctx) return;
       const at = band && this.settings.musicVolume > 0 ? band.soon() : ctx.currentTime;
       const hz = band ? band.note(at, e.combo - 2) : CHIME * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17, 19][e.combo - 2]! / 12);
-      const o = { rate: hz / CHIME, pan: e.side * 0.25, when: at - ctx.currentTime };
-      this.shot('chime', e.insane ? 0.3 : 0.2, o);
-      if (e.insane) this.shot('chime', 0.22, { ...o, rate: o.rate * 2, when: o.when + BEAT / 4 });
+      const when = at - ctx.currentTime;
+      // Each kind of pass has a figure of its own, built on the same note.
+      for (const [step, up, pan, gain] of FIGURES[e.kind]) this.shot('chime', gain, { rate: (hz / CHIME) * 2 ** (up / 12), pan: pan * e.side, when: when + (step * BEAT) / 4 });
     });
+    bus.on('slingshot', () => {
+      this.shot('ignite', 0.4, { rate: 1.5 });
+      this.figure([[0, 0, 0, 0.24], [1, 7, 0, 0.26], [2, 12, 0, 0.3]]);
+    });
+    bus.on('piece', (e) => {
+      if (e.stage === 'ahead') this.figure([[0, 0, -0.3, 0.26], [2, -5, 0.3, 0.26], [4, 0, -0.3, 0.26], [6, -5, 0.3, 0.26]]);
+      else if (e.stage === 'clear') this.figure([[0, 0, 0, 0.2], [1, 4, 0, 0.2], [2, 7, 0, 0.26]]);
+    });
+    bus.on('mission', () => this.bought(true));
     bus.on('scrape', (e) => this.band?.duck(e.hard ? 0.5 : 0.25));
     bus.on('bump', () => this.band?.duck(0.5));
     bus.on('crash', () => this.band?.duck(0.6));
@@ -405,6 +425,15 @@ export class Sound {
       // Sound needs three seconds for a kilometre. Capped, so it still belongs to its flash.
       this.shot(near ? 'thunderNear' : 'thunderFar', clamp(1.15 - e.km * 0.18, 0.35, 1), { when: Math.min(e.km / 0.343, 7), rate: this.rng.range(0.86, 1.08), pan: this.rng.range(-0.5, 0.5) });
     });
+  }
+
+  /** A few notes in the key of the song, from its next beat on. */
+  private figure(notes: Figure): void {
+    const { ctx, band } = this;
+    if (!ctx) return;
+    const at = band && this.settings.musicVolume > 0 ? band.soon() : ctx.currentTime;
+    const hz = band ? band.note(at, 0) : CHIME;
+    for (const [step, up, pan, gain] of notes) this.shot('chime', gain, { rate: (hz / CHIME) * 2 ** (up / 12), pan, when: at - ctx.currentTime + (step * BEAT) / 4 });
   }
 
   click(): void {

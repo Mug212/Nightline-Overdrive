@@ -51,12 +51,20 @@ export class Bot {
 
   drive(sim: Sim, out: DriveInput): void {
     if (this.tick++ % REPLAN_EVERY === 0) this.plan(sim);
-    const goal = laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
+    // The rows have parted: straight through the middle.
+    const middle = sim.traffic.corridor(sim.player);
+    const parted = !Number.isNaN(middle);
+    if (parted) {
+      this.target = nearest(middle + 0.5);
+      this.brake = false;
+    }
+    const goal = parted ? middle : laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
     // Hold against the bend and the wind, as any driver would.
     out.steer = clamp(steerTo(goal, sim.player.d, sim.player.vl) - sim.player.pull / (TUNING.steer.lateralMax * sim.player.car.stats.lateral), -1, 1);
     out.throttle = true;
     out.brake = this.brake;
     out.nitro = false;
+    out.shift = sim.player.mode === 'gears' && sim.player.rpm > 0.93 ? 1 : 0;
   }
 
   /** Sideways offset toward the next car alongside, held until it is behind us. */
@@ -153,8 +161,15 @@ export class Bot {
       s += v * DT;
     }
     this.blocked.fill(0);
+    const { works } = sim.traffic;
+    if (works.on) {
+      const outer = works.side === 1 ? LANES - 1 : 0;
+      for (let k = 0; k < STEPS; k++) if (this.path[k]! > works.s0 - 16 && this.path[k]! < works.s1 + 6) this.blocked[outer * STEPS + k] = 1;
+    }
+    const parting = sim.traffic.staged.kind === 'sea';
     for (const c of sim.traffic.cars) {
-      if (!c.active) continue;
+      // The rows will part, so they are no wall.
+      if (!c.active || (parting && c.staged)) continue;
       const rel = c.s - p.s;
       // Oncoming cars never leave their own half, so they only matter if the bot goes there.
       if (rel < -60 || rel > (c.dir === 1 ? 420 : 700) || (c.dir === -1 && !this.useOncoming)) continue;

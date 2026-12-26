@@ -69,7 +69,8 @@ describe('traffic is fair', () => {
         if (!c.active || seen.has(c.id)) continue;
         seen.add(c.id);
         expect(c.s - sim.player.s).toBeGreaterThan(TUNING.traffic.spawnAhead - 10);
-        expect(Math.abs(c.d - laneCentre(c.lane))).toBeLessThan(0.2);
+        // A broken-down car has pulled over a little.
+        expect(Math.abs(c.d - laneCentre(c.lane))).toBeLessThan(c.halted ? 0.45 : 0.2);
       }
     }
     expect(seen.size).toBeGreaterThan(40);
