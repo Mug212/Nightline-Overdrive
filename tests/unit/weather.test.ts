@@ -212,7 +212,8 @@ describe('the sky the game drives under', () => {
     expect(noon.read('live').sunDeg).toBeGreaterThan(75);
     expect(noon.clock('live')).toBe('12:30');
     expect(noon.signs('live')).toMatchObject({ city: 'Pune', temp: '30°C' });
-    expect(noon.signs('live').near).toHaveLength(4);
+    expect(noon.signs('live').near).toHaveLength(3);
+    expect(noon.signs('live').away).toHaveLength(3);
     expect(noon.side('auto')).toBe(-1);
     expect(noon.side('right')).toBe(1);
   });

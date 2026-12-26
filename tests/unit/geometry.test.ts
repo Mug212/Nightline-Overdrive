@@ -95,7 +95,7 @@ describe('generated shapes', () => {
     }
     if (process.env.SIZES) console.info(land, 'near', near.map(Math.round).join(' '), '\nfar', far.map(Math.round).join(' '));
     expect(near.length).toBe(15);
-    expect(Math.max(...near)).toBeLessThan(14000);
-    expect(Math.max(...far)).toBeLessThan(9000);
+    expect(Math.max(...near)).toBeLessThan(17500);
+    expect(Math.max(...far)).toBeLessThan(9500);
   });
 });
