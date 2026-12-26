@@ -1,3 +1,4 @@
+import type { EngineKind } from '../config/vehicles';
 import { clamp, lerp, smoothstep } from '../core/math';
 import { Rng } from '../core/Rng';
 
@@ -67,8 +68,26 @@ export class Svf {
 
 // --- Engine ---------------------------------------------------------------------------------------
 
-/** Cross-plane V8: which bank each cylinder is on, and the crank angle where it fires. The uneven beat per bank is the burble. */
-const FIRING: [bank: 0 | 1, deg: number][] = [[0, 0], [1, 90], [1, 180], [0, 270], [1, 360], [0, 450], [0, 540], [1, 630]];
+interface EngineSound {
+  /** Which exhaust pipe each cylinder blows into, in the order they fire, evenly spread over two turns. */
+  fire: (0 | 1)[];
+  /** Length of the pipes against the V8's. Shorter sounds higher. */
+  pipe: number;
+  /** How hard the pressure waves steepen into a rasp. */
+  rasp: number;
+  /** How much of the top is left after the silencer. */
+  open: number;
+}
+const ENGINES: Record<EngineKind, EngineSound> = {
+  // Cross-plane: the uneven beat in each pipe is the burble.
+  v8: { fire: [0, 1, 1, 0, 1, 0, 0, 1], pipe: 1, rasp: 1, open: 1 },
+  // Straight six: each pipe beats evenly, so it hums low down and howls at the top.
+  six: { fire: [0, 1, 0, 1, 0, 1], pipe: 1.16, rasp: 0.8, open: 0.82 },
+  // Four cylinders into short race pipes: a flat, hard bark.
+  four: { fire: [0, 1, 1, 0], pipe: 0.74, rasp: 1.45, open: 1.5 },
+  // Twelve small, close pulses melt into a scream.
+  twelve: { fire: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], pipe: 0.62, rasp: 1.15, open: 1.35 },
+};
 /** Engine speeds that get a recording of their own. Everything between is a blend of two. */
 export const ENGINE_RPM = [950, 2100, 3300, 4600, 6000, 7400, 8800];
 /** Length of an engine recording in whole cycles of two turns: a little over a second. */
@@ -78,7 +97,8 @@ export const engineCycles = (rpm: number): number => Math.max(8, Math.round((1.3
  * Exhaust pulses through two header pipes, two tail pipes and a silencer, for a whole number of engine
  * cycles, so the loop has no seam. load 1 is foot down, 0 is off the throttle.
  */
-export function* engineLoop(rpm: number, load: number, seed: number): Job {
+export function* engineLoop(rpm: number, load: number, seed: number, kind: EngineKind = 'v8'): Job {
+  const { fire, pipe, rasp, open } = ENGINES[kind];
   const rng = new Rng(seed);
   const cycles = engineCycles(rpm);
   const n = Math.round((cycles * 120 * SR) / rpm);
@@ -87,14 +107,14 @@ export function* engineLoop(rpm: number, load: number, seed: number): Job {
   const suck = new Float32Array(n);
   // Foot down, the cylinders let go at high pressure and each pulse is short and hard.
   const tau = SR * (0.00018 + 11 / (6 * rpm)) * lerp(1, 0.5, load);
-  const cyl = FIRING.map(() => 1 + rng.range(-0.12, 0.12));
+  const cyl = fire.map(() => 1 + rng.range(-0.12, 0.12));
   const wild = 0.05 + 0.09 * (1 - load) + (rpm < 1500 ? 0.06 : 0);
   for (let c = 0; c < cycles; c++) {
-    for (const [k, [bank, deg]] of FIRING.entries()) {
+    for (const [k, bank] of fire.entries()) {
       let a = cyl[k]! * (1 + rng.range(-wild, wild));
       // Off the throttle, unburnt fuel lights up in the pipe now and then.
       if (load < 0.5 && rpm > 2500 && rng.chance(0.045)) a *= rng.range(1.7, 2.8);
-      const at = (c + deg / 720 + rng.range(-0.0011, 0.0011)) * step + n;
+      const at = (c + k / fire.length + rng.range(-0.0011, 0.0011)) * step + n;
       const from = Math.ceil(at), len = Math.ceil(tau * 8);
       for (let j = 0; j < len; j++) {
         const t = (from + j - at) / tau;
@@ -108,11 +128,11 @@ export function* engineLoop(rpm: number, load: number, seed: number): Job {
   }
   const hiss = Float32Array.from({ length: n }, () => rng.next() * 2 - 1);
   const out = [new Float32Array(n), new Float32Array(n)];
-  const d1 = [Math.round(SR * 0.00315), Math.round(SR * 0.00345)], d2 = [Math.round(SR * 0.0086), Math.round(SR * 0.0094)];
+  const d1 = [0.00315, 0.00345].map((s) => Math.round(SR * s * pipe)), d2 = [0.0086, 0.0094].map((s) => Math.round(SR * s * pipe));
   const p1 = d1.map((d) => new Float32Array(d)), p2 = d2.map((d) => new Float32Array(d));
   const s1 = [0, 0], s2 = [0, 0], hp = [0, 0], last = [0, 0], mu = [0, 0], mu2 = [0, 0];
-  const drive = lerp(0.55, 1.15, load), rough = lerp(0.1, 0.2, load), steep = lerp(0.5, 7, load) * lerp(0.7, 1.15, rpm / 8800);
-  const soft = 1 - Math.exp((-TAU * lerp(900, 5200, load) * lerp(0.7, 1.35, rpm / 8800)) / SR), bright = lerp(0.05, 0.5, load);
+  const drive = lerp(0.55, 1.15, load), rough = lerp(0.1, 0.2, load), steep = rasp * lerp(0.5, 7, load) * lerp(0.7, 1.15, rpm / 8800);
+  const soft = 1 - Math.exp((-TAU * open * lerp(900, 5200, load) * lerp(0.7, 1.35, rpm / 8800)) / SR), bright = lerp(0.05, 0.5, load);
   const breath = new Svf().set(230 + rpm * 0.034, 2.2);
   // Twice round: the first lap lets the pipes ring up, so the second one joins onto itself.
   for (let i = 0, j = 0; i < n * 2; i++, j = i % n) {

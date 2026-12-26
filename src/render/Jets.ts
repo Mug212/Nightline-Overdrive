@@ -1,6 +1,7 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, type Group, Mesh, ShaderMaterial } from 'three';
-import { PLAYER_CAR } from '../config/vehicles';
-import { damp } from '../core/math';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, type Group, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { FLAMES, type FlameOption } from '../config/style';
+import { CARS, pipeEnd, type PlayerCar } from '../config/vehicles';
+import { damp, lerp } from '../core/math';
 import { BEND_PARS, bendUniforms } from './bend';
 import type { Glows } from './Glows';
 import { OUT_PARS, output } from './output';
@@ -16,24 +17,12 @@ export class Jets {
   /** The burst when it lights, which dies down at once. */
   private kick = 0;
   private on = false;
-  private uniforms = { ...bendUniforms, ...output, uTime: world.uTime, uPower: { value: 0 }, uLong: { value: 1 } };
+  private uniforms = { ...bendUniforms, ...output, uTime: world.uTime, uPower: { value: 0 }, uLong: { value: 1 }, uRoot: { value: new Vector3() }, uTip: { value: new Vector3() } };
+  private car!: PlayerCar;
+  private flame!: FlameOption;
 
   constructor() {
-    const { pipes, pipeY, halfL } = PLAYER_CAR;
-    const geo = new BufferGeometry();
-    const root: number[] = [], at: number[] = [], index: number[] = [];
-    pipes.forEach((x, i) => {
-      for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const) {
-        root.push(x, pipeY, halfL + 0.04);
-        at.push(u, v);
-      }
-      const k = i * 4;
-      index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    });
-    geo.setAttribute('position', new BufferAttribute(new Float32Array(root), 3));
-    geo.setAttribute('aAt', new BufferAttribute(new Float32Array(at), 2));
-    geo.setIndex(index);
-    this.mesh = new Mesh(geo, new ShaderMaterial({
+    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
@@ -60,6 +49,8 @@ export class Jets {
         ${OUT_PARS}
         uniform float uTime;
         uniform float uPower;
+        uniform vec3 uRoot;
+        uniform vec3 uTip;
         varying vec2 vAt;
         varying float vOwn;
         void main() {
@@ -73,12 +64,39 @@ export class Jets {
           // Gas that leaves faster than sound swells and shrinks again and again: bright knots in the core.
           float knots = 0.55 + 0.45 * cos(y * 42.0 - 0.6) * (1.0 - smoothstep(0.25, 0.65, y));
           float core = exp(-q * 16.0) * (1.0 - smoothstep(0.08, 0.6, y)) * knots;
-          vec3 c = mix(vec3(0.10, 0.36, 1.0), vec3(0.42, 0.16, 1.0), smoothstep(0.25, 0.95, y)) * sheath * 1.5 + vec3(0.72, 0.90, 1.0) * core * 3.0;
+          vec3 c = mix(uRoot, uTip, smoothstep(0.25, 0.95, y)) * sheath * 1.5 + mix(vec3(1.0), uRoot, 0.28) * core * 3.0;
           gl_FragColor = vec4(nlAdd(c * uPower), 1.0);
         }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+    this.dress(CARS.coupe, FLAMES[0]!);
+  }
+
+  /** One flame for each pipe of this car, in this colour. */
+  dress(car: PlayerCar, flame: FlameOption): void {
+    if (car !== this.car) {
+      const geo = new BufferGeometry();
+      const root: number[] = [], at: number[] = [], index: number[] = [];
+      car.pipes.forEach((x, i) => {
+        for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const) {
+          root.push(x, car.pipeY, pipeEnd(car, x) - 0.015);
+          at.push(u, v);
+        }
+        const k = i * 4;
+        index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      });
+      geo.setAttribute('position', new BufferAttribute(new Float32Array(root), 3));
+      geo.setAttribute('aAt', new BufferAttribute(new Float32Array(at), 2));
+      geo.setIndex(index);
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = geo;
+    }
+    this.car = car;
+    this.flame = flame;
+    this.uniforms.uRoot.value.set(...flame.root);
+    this.uniforms.uTip.value.set(...flame.tip);
+    world.uJetCol.value.setRGB(...flame.root);
   }
 
   get lit(): boolean {
@@ -98,10 +116,15 @@ export class Jets {
   /** The white heat at the pipes, which spills over the edge of the car. */
   shine(glows: Glows, car: Group): void {
     if (!this.lit) return;
-    const { pipes, pipeY, halfL } = PLAYER_CAR;
+    const { pipes, pipeY, halfL } = this.car;
+    const [r, g, b] = this.flame.root;
     const { position, rotation } = car;
     const z = halfL + 0.12, cos = Math.cos(rotation.y), sin = Math.sin(rotation.y);
-    const inner = (pipes[2]! + pipes[3]!) / 2;
-    for (const x of [-inner, inner]) glows.add(position.x + cos * x + sin * z, pipeY, cos * z - sin * x, 0.35, 0.62, 1, 1.5 + this.kick, 0.8 * this.power);
+    // One halo for each side of the car, or for each pipe where there are only two.
+    const n = pipes.length > 2 ? 2 : 1;
+    for (let i = 0; i < pipes.length; i += n) {
+      const x = n > 1 ? (pipes[i]! + pipes[i + 1]!) / 2 : pipes[i]!;
+      glows.add(position.x + cos * x + sin * z, pipeY, cos * z - sin * x, lerp(r, 1, 0.3), lerp(g, 1, 0.3), lerp(b, 1, 0.3), 1.5 + this.kick, 0.8 * this.power);
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { PLAYER_CAR } from '../config/vehicles';
+import { CARS, type PlayerCar } from '../config/vehicles';
 import { BARRIER_D, curvatureAt } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { approach, clamp } from '../core/math';
@@ -9,8 +9,7 @@ const GEARS = [72, 108, 146, 188, 232, 278, 330];
 const DOWNSHIFT_MARGIN = 14;
 
 export class Player {
-  readonly halfL = PLAYER_CAR.halfL;
-  readonly halfW = PLAYER_CAR.halfW;
+  car: PlayerCar = CARS.coupe;
 
   s = 0;
   prevS = 0;
@@ -92,6 +91,19 @@ export class Player {
     this.v = 0;
   }
 
+  get halfL(): number {
+    return this.car.halfL;
+  }
+
+  get halfW(): number {
+    return this.car.halfW;
+  }
+
+  /** Speed the engine alone can hold, m/s. */
+  get topSpeed(): number {
+    return TUNING.speed.softCapKmh * KMH * this.car.stats.top;
+  }
+
   get kmh(): number {
     return this.v / KMH;
   }
@@ -145,7 +157,8 @@ export class Player {
     const wasDrifting = this.drifting;
     this.drifting = canDrift && Math.abs(this.steer) > (wasDrifting ? 0.1 : D.minSteer);
     if (this.drifting !== wasDrifting) sink.drift(this.drifting);
-    const driftTarget = this.drifting ? this.steer * D.maxAngle : 0;
+    const { slide, lateral, response } = this.car.stats;
+    const driftTarget = this.drifting ? this.steer * D.maxAngle * slide : 0;
     this.driftV += ((driftTarget - this.driftAngle) * D.stiffness - this.driftV * D.damping) * dt;
     this.driftAngle += this.driftV * dt;
     if (this.drifting) this.addNitro((D.nitroPerSec * dt * Math.abs(this.driftAngle)) / D.maxAngle);
@@ -154,8 +167,8 @@ export class Player {
     const lowSpeed = Math.min(1, kmh / T.lateralFullKmh);
     const taper = 1 - T.highSpeedTaper * clamp((kmh - 200) / 110, 0, 1);
     const boost = this.drifting ? D.slideBoost : input.brake ? T.brakeBoost : 1;
-    const target = this.steer * T.lateralMax * lowSpeed * taper * boost * (0.5 + 0.5 * grip) + this.sidePush(grip);
-    const blend = 1 - Math.exp((-dt * grip) / T.response);
+    const target = this.steer * T.lateralMax * lateral * lowSpeed * taper * boost * (0.5 + 0.5 * grip) + this.sidePush(grip);
+    const blend = 1 - Math.exp((-dt * grip) / (T.response * response));
     const maxDelta = T.gripAccel * grip * dt;
     const dv = clamp((target - this.vl) * blend, -maxDelta, maxDelta);
     this.vl += dv;
@@ -175,7 +188,8 @@ export class Player {
   private stepSpeed(input: DriveInput, dt: number, sink: SimSink): void {
     const T = TUNING.speed;
     const N = TUNING.nitro;
-    const cap = T.softCapKmh * KMH;
+    const { stats } = this.car;
+    const cap = this.topSpeed;
     const floor = T.brakeFloorKmh * KMH;
 
     // Nitro must be released and pressed again after running dry, so it does not stutter.
@@ -192,17 +206,17 @@ export class Player {
     this.braking = input.brake;
     let a: number;
     if (input.brake) {
-      a = -T.brakeDecel * this.grip * (this.drifting ? TUNING.drift.brakeScale : 1);
+      a = -T.brakeDecel * stats.brake * this.grip * (this.drifting ? TUNING.drift.brakeScale : 1);
       if (this.v <= floor) a = Math.min(2, (floor - this.v) / dt);
     } else if (this.nitroOn) {
-      this.nitro = Math.max(0, this.nitro - N.burnPerSec * dt);
-      a = T.nitroAccel * Math.max(0, 1 - Math.pow(this.v / (T.nitroCapKmh * KMH), 4));
+      this.nitro = Math.max(0, this.nitro - (N.burnPerSec / stats.tank) * dt);
+      a = T.nitroAccel * Math.max(0, 1 - Math.pow(this.v / (T.nitroCapKmh * KMH * stats.top), 4));
     } else if (this.v > cap) {
       a = -(this.v - cap) * T.overCapDrag - 0.8;
     } else if (input.throttle) {
-      a = T.accel * (1 - Math.pow(this.v / cap, T.accelCurve));
+      a = T.accel * stats.accel * (1 - Math.pow(this.v / cap, T.accelCurve));
       if (this.shiftT > 0) a *= 1 - T.shiftCutDepth;
-      a += this.draft * TUNING.draft.pull * Math.max(0, 1 - this.v / (cap * 1.08));
+      a += this.draft * TUNING.draft.pull * stats.draft * Math.max(0, 1 - this.v / (cap * 1.08));
     } else {
       a = this.v > floor ? -T.coastDecel : 0;
     }

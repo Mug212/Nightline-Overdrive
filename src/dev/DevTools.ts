@@ -1,5 +1,6 @@
 import { TUNING } from '../config/tuning';
-import { VEHICLES } from '../config/vehicles';
+import { FACTORY, type Look } from '../config/style';
+import { type CarId, CARS, VEHICLES } from '../config/vehicles';
 import type { GameEngine } from '../core/GameEngine';
 import { WEATHER, type WeatherKind } from '../config/weather';
 import { type View, VIEWS } from '../render/CameraRig';
@@ -30,7 +31,16 @@ export const installDevTools = (engine: GameEngine): void => {
     bot: (on: boolean) => void (engine.autopilot = on),
     /** Forces a sky. sunDeg is the height of the sun, azimuth 0 is straight ahead. */
     weather: (kind: WeatherKind, sunDeg: number, azimuth = 0.5) => engine.forceWeather(kind, sunDeg, azimuth),
+    credits: (n: number) => {
+      engine.garage.own.credits = n;
+      if (engine.fsm.state === 'MENU' && !engine.screens.panel) engine.screens.show('menu');
+    },
     view: (v: View) => engine.setView(v),
+    /** Drives a car without buying it, in any look, until the page is loaded again. */
+    car: (id: CarId, look: Partial<Look> = {}) => {
+      engine.runOptions.car = id;
+      engine.render.dress(CARS[id], { ...FACTORY[id], ...look });
+    },
     /** Jumps down the road, for looking at one district. */
     start: (s: number) => void (engine.runOptions.startAt = s),
     play: () => engine.play(),

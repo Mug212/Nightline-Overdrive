@@ -16,6 +16,8 @@ const go = (fn, arg) => page.evaluate(fn, arg);
 const SIZES = { desk: [1280, 720], tall: [390, 844], wide: [844, 390] };
 const SCREENS = {
   menu: async () => {},
+  garage: async () => { await go((n) => window[n].credits(4200), N); await page.locator('.toGarage').click(); await page.locator('[data-car=drift]').click(); await page.waitForTimeout(1300); },
+  style: async () => { await SCREENS.garage(); await page.locator('[data-tab=style]').click(); await page.locator('[data-kind=glow][data-id=ice]').click(); await page.waitForTimeout(1300); },
   weather: async () => page.locator('.chip').click(),
   find: async () => { await page.locator('.chip').click(); await page.locator('.weatherCard input').fill('sil'); await page.waitForTimeout(700); },
   settings: async () => page.getByRole('button', { name: 'Settings' }).click(),

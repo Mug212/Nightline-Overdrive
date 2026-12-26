@@ -95,6 +95,13 @@ export const TUNING = {
     /** Afterwards the combo falls back to this, so the next one has to be earned. */
     comboAfter: 6,
   },
+  economy: {
+    /** Night Credits. Prices in vehicles.ts and style.ts are set against these by the test of a typical player. */
+    perKm: 60,
+    perNear: 12,
+    perInsane: 30,
+    perOverdrive: 150,
+  },
   collision: {
     hitboxScale: 0.88,
     /** Front contact that overlaps less than this is a clip, not a crash. */

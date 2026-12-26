@@ -2,7 +2,8 @@ import {
   BackSide, DirectionalLight, DoubleSide, FrontSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, type Material, type Mesh, PCFShadowMap, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { headingAt } from '../config/road';
-import { PLAYER_CAR } from '../config/vehicles';
+import { type Look, option } from '../config/style';
+import type { PlayerCar } from '../config/vehicles';
 import type { WeatherKind } from '../config/weather';
 import { clamp, lerp } from '../core/math';
 import { Rng } from '../core/Rng';
@@ -81,6 +82,8 @@ export class GameRenderer {
   /** OVERDRIVE: how much of it shows, 0 to 1, and how hard the beat is hitting. Set before each frame. */
   over = 0;
   beat = 0;
+  /** Seconds the exhaust still burns in the garage, for a look at the flames. */
+  flames = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     // Ask for the context ourselves, so a missing WebGL2 is a clear signal and not a thrown string.
@@ -300,6 +303,12 @@ export class GameRenderer {
     this.cockpit.setInfo(info);
   }
 
+  /** Which car stands there, and its paint, rims, plate, underglow and flames. */
+  dress(car: PlayerCar, look: Look): void {
+    this.cars.dress(car, look);
+    this.jets.dress(car, option('flame', look.flame));
+  }
+
   /** -1 when the driver sits on the left, 1 on the right. */
   setSeat(seat: 1 | -1): void {
     this.camera.seat = this.cockpit.seat = seat;
@@ -350,15 +359,15 @@ export class GameRenderer {
   // --- Effects, called by the engine from bus events ---------------------------------------------
 
   scrapeFx(sim: Sim, side: number, hard: boolean): void {
-    this.particles.sparks(sim.player.d + side * PLAYER_CAR.halfW, 0.6, 0, side, sim.player.v, hard ? 34 : 16);
+    this.particles.sparks(sim.player.d + side * sim.player.halfW, 0.6, 0, side, sim.player.v, hard ? 34 : 16);
     this.camera.hit(hard ? 0.7 : 0.35);
   }
 
   crashFx(sim: Sim): void {
     const p = sim.player;
-    this.particles.sparks(p.d, 0.7, -PLAYER_CAR.halfL, 1, p.v * 2, 60);
-    this.particles.sparks(p.d, 0.7, -PLAYER_CAR.halfL, -1, p.v * 2, 60);
-    for (let i = 0; i < 14; i++) this.particles.smoke(p.d, -PLAYER_CAR.halfL, p.v, 1.2, this.air.night);
+    this.particles.sparks(p.d, 0.7, -p.halfL, 1, p.v * 2, 60);
+    this.particles.sparks(p.d, 0.7, -p.halfL, -1, p.v * 2, 60);
+    for (let i = 0; i < 14; i++) this.particles.smoke(p.d, -p.halfL, p.v, 1.2, this.air.night);
     this.camera.hit(1);
   }
 
@@ -387,7 +396,8 @@ export class GameRenderer {
     camera.over = this.over;
     this.cars.update(p, sim.traffic.cars, alpha, this.time, dt);
     this.lampGlows(s);
-    this.jets.update(p.nitroOn && !p.crashed, dt);
+    this.flames = onMenu ? Math.max(0, this.flames - dt) : 0;
+    this.jets.update((p.nitroOn && !p.crashed) || this.flames > 0, dt);
     this.jets.shine(this.glows, this.cars.car);
     this.glows.end();
     this.road.update(s, x, p.crashed || sim.parked ? 0 : p.yaw - p.driftAngle * 0.4, this.cars.head, p.braking || p.crashed ? 1 : 0);
@@ -400,7 +410,8 @@ export class GameRenderer {
     this.particles.update(dt, p.v);
     camera.update(p, alpha, dt, onMenu);
     const heli = camera.view === 'heli' && !onMenu && !p.crashed;
-    world.uChop.value = heli ? 2.4 * world.uNight.value : 0;
+    // The same lamp from above lights the car in the garage.
+    world.uChop.value = (heli ? 2.4 : onMenu && camera.showroom ? 1.5 : 0) * world.uNight.value;
     this.precip.clearance = inside ? 1.7 : 0.4;
     this.precip.update(dt, p.v, this.air, camera.cam.position);
 
@@ -502,7 +513,7 @@ export class GameRenderer {
   private emit(sim: Sim, x: number, dt: number): void {
     if (dt <= 0) return;
     const p = sim.player;
-    const back = PLAYER_CAR.halfL;
+    const back = p.halfL;
     if (p.drifting) {
       const lean = Math.sin(p.yaw) * back;
       for (const side of [-0.75, 0.75]) this.particles.smoke(x + side - lean, back * 0.65, p.v, 0.85, this.air.night);

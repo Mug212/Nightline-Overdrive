@@ -1,4 +1,5 @@
 import { CHOICES, type WeatherChoice } from '../config/weather';
+import { newOwned, type Owned, parseOwned } from '../services/Garage';
 import type { SideSetting } from '../services/Outside';
 import { parseSavedPlace, type SavedPlace } from '../services/WeatherSync';
 
@@ -14,6 +15,7 @@ export interface SaveData {
   runs: number;
   settings: Settings;
   where: SavedPlace;
+  garage: Owned;
 }
 
 export type TouchScheme = 'slide' | 'buttons' | 'tilt';
@@ -50,6 +52,7 @@ export const defaultSave = (): SaveData => ({
     weather: 'live', view: 'chase', side: 'auto', volume: 0.8, engineVolume: 0.8, effectsVolume: 0.9, musicVolume: 0.75,
   },
   where: { place: null, cache: null },
+  garage: newOwned(),
 });
 
 /** Each entry upgrades a save from that version to the next. Empty while the schema is at version 1. */
@@ -98,6 +101,7 @@ export const parseSave = (raw: string | null): SaveData => {
       musicVolume: share(s.musicVolume, base.settings.musicVolume),
     },
     where: parseSavedPlace(data.where),
+    garage: parseOwned(data.garage),
   };
 };
 

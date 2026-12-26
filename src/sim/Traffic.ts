@@ -69,11 +69,11 @@ export class Traffic {
   }
 
   /** Bumper-to-bumper distance the player needs to weave between two staggered cars. */
-  static weaveGap(theirSpeedAlongRoad: number, difficulty: number, grip: number): number {
+  static weaveGap(theirSpeedAlongRoad: number, difficulty: number, player: Player): number {
     const T = TUNING.traffic;
     // Slippery roads slow a lane change by about this much, so everyone leaves more room.
-    const time = lerp(T.weaveTimeEasy, T.weaveTimeHard, difficulty) / (0.35 + 0.65 * grip);
-    return (TUNING.speed.softCapKmh * KMH - theirSpeedAlongRoad) * time;
+    const time = lerp(T.weaveTimeEasy, T.weaveTimeHard, difficulty) / ((0.35 + 0.65 * player.grip) * Math.min(1, player.car.stats.lateral));
+    return (player.topSpeed - theirSpeedAlongRoad) * time;
   }
 
   step(dt: number, time: number, player: Player, driveSide: 1 | -1, difficulty: number): void {
@@ -120,7 +120,7 @@ export class Traffic {
         const first = this.parked ? (dir === 1 ? 420 : -30) : T.firstCarAt + (dir === -1 ? 90 : 0);
         s = player.s + first + type.halfL;
       } else {
-        this.gap[k] = sameLane ? this.rng.range(20, 46) : this.streamGap(dir, cruise, difficulty, player.grip);
+        this.gap[k] = sameLane ? this.rng.range(20, 46) : this.streamGap(dir, cruise, difficulty, player);
         s = lead.s + (lead.halfL + type.halfL + this.gap[k]) * way;
       }
 
@@ -146,12 +146,12 @@ export class Traffic {
     }
   }
 
-  private streamGap(dir: 1 | -1, cruise: number, difficulty: number, grip: number): number {
+  private streamGap(dir: 1 | -1, cruise: number, difficulty: number, player: Player): number {
     const T = TUNING.traffic;
     const spread = this.rng.range(1, lerp(T.spreadEasy, T.spreadHard, difficulty));
-    if (dir === 1) return Traffic.weaveGap(cruise, difficulty, grip) * spread;
+    if (dir === 1) return Traffic.weaveGap(cruise, difficulty, player) * spread;
     const time = lerp(T.oncomingWeaveEasy, T.oncomingWeaveHard, difficulty);
-    return (TUNING.speed.softCapKmh * KMH + cruise) * time * spread;
+    return (player.topSpeed + cruise) * time * spread;
   }
 
   private pickType(difficulty: number): number {
@@ -188,7 +188,7 @@ export class Traffic {
       } else if (c.dir === 1 && centre < 160 && c.s - player.s > -12) {
         // Keep the weave gap open to the car ahead in the other lane by easing off. Fast drivers
         // must give way too, or they drift alongside a truck and close both lanes.
-        const need = Traffic.weaveGap(c.v, difficulty, player.grip) * 0.98;
+        const need = Traffic.weaveGap(c.v, difficulty, player) * 0.98;
         if (room < need) {
           const target = Math.max(o.v - (need - room) * 0.22, 12);
           followA = Math.min(followA, clamp((target - c.v) * 1.2, -3.2, maxA));
@@ -270,9 +270,9 @@ export class Traffic {
     const rel = c.s - c.halfL - player.s - player.halfL;
     if (rel < 0) return false;
     // Allow for the player firing nitro during the manoeuvre.
-    const closing = Math.max(player.v, TUNING.speed.softCapKmh * KMH) + 8 - c.v;
+    const closing = Math.max(player.v, player.topSpeed) + 8 - c.v;
     if (rel / closing < seconds + TUNING.traffic.reactionWindow) return false;
-    const need = Traffic.weaveGap(c.v, difficulty, player.grip);
+    const need = Traffic.weaveGap(c.v, difficulty, player);
     for (const o of this.cars) {
       if (!o.active || o === c || o.dir !== c.dir) continue;
       const room = Math.abs(o.s - c.s) - o.halfL - c.halfL;

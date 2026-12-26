@@ -53,7 +53,7 @@ export class Bot {
     if (this.tick++ % REPLAN_EVERY === 0) this.plan(sim);
     const goal = laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
     // Hold against the bend and the wind, as any driver would.
-    out.steer = clamp(steerTo(goal, sim.player.d, sim.player.vl) - sim.player.pull / TUNING.steer.lateralMax, -1, 1);
+    out.steer = clamp(steerTo(goal, sim.player.d, sim.player.vl) - sim.player.pull / (TUNING.steer.lateralMax * sim.player.car.stats.lateral), -1, 1);
     out.throttle = true;
     out.brake = this.brake;
     out.nitro = false;
@@ -93,7 +93,7 @@ export class Bot {
 
   /** Cheapest line from here. Sets firstMove to the lane to head for right now. */
   private search(sim: Sim, brake: boolean): number {
-    const slow = 1 / (0.5 + 0.5 * sim.player.grip);
+    const slow = 1 / ((0.5 + 0.5 * sim.player.grip) * Math.min(1, sim.player.car.stats.lateral));
     this.leave = Math.ceil(LEAVE * slow);
     this.change = Math.min(MAX_CHANGE, Math.ceil(CHANGE * slow));
     this.predict(sim, brake);
@@ -141,14 +141,15 @@ export class Bot {
 
   private predict(sim: Sim, brake: boolean): void {
     const p = sim.player;
-    const cap = TUNING.speed.softCapKmh * KMH;
+    const cap = p.topSpeed;
+    const { stats } = p.car;
     const floor = TUNING.speed.brakeFloorKmh * KMH;
     let s = p.s;
     let v = p.v;
     for (let k = 0; k < STEPS; k++) {
       this.path[k] = s;
-      if (brake && k * DT < 1.5 / p.grip) v = Math.max(floor, v - TUNING.speed.brakeDecel * p.grip * DT);
-      else if (v < cap) v += TUNING.speed.accel * (1 - (v / cap) ** 2) * DT;
+      if (brake && k * DT < 1.5 / p.grip) v = Math.max(floor, v - TUNING.speed.brakeDecel * stats.brake * p.grip * DT);
+      else if (v < cap) v += TUNING.speed.accel * stats.accel * (1 - (v / cap) ** 2) * DT;
       s += v * DT;
     }
     this.blocked.fill(0);

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { NEEDED, RECIPES } from '../../src/audio/recipes';
+import { engineRecipes, NEEDED, RECIPES } from '../../src/audio/recipes';
+import { CAR_IDS, CARS } from '../../src/config/vehicles';
 
-const RUNNING = /^(on|off)\d|^(air|road|rain|squeal|jet|rotor)$/;
+const RUNNING = /\.(on|off)\d|^(air|road|rain|squeal|jet|rotor)$/;
 /** Horns are held down, so they repeat too. */
 const LOOPS = /^(horn|pad$|bass$|drums$|arp$|lead$|over$)/;
 
@@ -11,7 +12,7 @@ it('needs only the running sounds before the car can be heard', () => {
   expect(new Set(RECIPES.map(([n]) => n)).size).toBe(RECIPES.length);
 });
 
-it.each(RECIPES)('%s is finite, audible, never clips and has a clean seam', (name, make) => {
+it.each([...RECIPES, ...CAR_IDS.flatMap((id) => engineRecipes(CARS[id].engine))])('%s is finite, audible, never clips and has a clean seam', (name, make) => {
   const job = make();
   let r = job.next();
   while (!r.done) r = job.next();

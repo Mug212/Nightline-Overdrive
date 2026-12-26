@@ -1,8 +1,9 @@
 import {
-  BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial,
+  BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from 'three';
 import { BARRIER_D } from '../config/road';
-import { PLAYER_CAR, VEHICLES } from '../config/vehicles';
+import { FACTORY, type Look, option } from '../config/style';
+import { CARS, type PlayerCar, VEHICLES } from '../config/vehicles';
 import { clamp, lerp } from '../core/math';
 import type { Player } from '../sim/Player';
 import { MAX_VEHICLES } from '../sim/Traffic';
@@ -11,7 +12,9 @@ import { bendable, bendDepth, type ShaderPatch } from './bend';
 import { CABIN } from './cabin';
 import { PART } from './CarBuilder';
 import { Contacts } from './Contacts';
-import { distantGeometry, heroGeometry, heroWheel, trafficGeometry } from './carGeometry';
+import { Underglow } from './Underglow';
+import { distantGeometry, trafficGeometry } from './carGeometry';
+import { heroGeometry, heroWheel } from './heroes';
 import type { Glows } from './Glows';
 import type { GroundLight } from './GroundLight';
 import { DRAW, ROAD_CARS, world } from './uniforms';
@@ -30,7 +33,8 @@ const POLICE: [number, number, number] = [0.03, 0.035, 0.05];
 /** Red clips to orange in the ACES curve above about 1, so extra brightness comes from the halo. */
 const TAIL_GLOW = 0.75;
 const BRAKE_GLOW = 2.4;
-export const HERO_PAINT: [number, number, number] = [0.52, 0.008, 0.012];
+/** The height of the middle brake light on each car. */
+const BRAKE_Y = { coupe: 0.75, drift: 0.735, track: 0.65, hyper: 0.7 } as const;
 /** The same shape with its own slot for paint and lamps. */
 const share = (geo: BufferGeometry): BufferGeometry => {
   const g = new BufferGeometry();
@@ -41,12 +45,13 @@ const share = (geo: BufferGeometry): BufferGeometry => {
 /** Bonnet and door mirrors: all a driver sees of the outside of the car. */
 const front = (geo: BufferGeometry): BufferGeometry => {
   const g = share(geo);
-  const pos = geo.attributes.position!, idx = geo.index!;
+  const pos = geo.attributes.position!, part = geo.attributes.aPart!, idx = geo.index!;
   const keep: number[] = [];
   for (let i = 0; i < idx.count; i += 3) {
     const tri = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
-    const nose = tri.every((v) => pos.getZ(v) < -0.72 && pos.getY(v) > 0.35);
-    const mirror = tri.every((v) => Math.abs(pos.getX(v)) > 0.9 && pos.getY(v) > 0.82 && pos.getZ(v) < 0);
+    // Nothing above the bonnet: the windscreen of a car with its cabin far forward starts here too.
+    const nose = tri.every((v) => pos.getZ(v) < -0.72 && pos.getY(v) > 0.35 && pos.getY(v) < 0.87 && Math.abs(part.getX(v) - PART.GLASS) > 0.4);
+    const mirror = tri.every((v) => Math.abs(pos.getX(v)) > 0.88 && pos.getY(v) > 0.78 && pos.getZ(v) < 0);
     if (nose || mirror) keep.push(...tri);
   }
   return g.setIndex(keep);
@@ -64,6 +69,7 @@ const patch: ShaderPatch = {
     uniform float uNight;
     uniform float uTime;
     uniform float uKerb;
+    uniform vec3 uFinish;
     varying vec3 vEmit;
     varying vec3 vMat;
     varying float vCalm;`,
@@ -75,7 +81,7 @@ const patch: ShaderPatch = {
     vCalm = dot(abs(instanceMatrix[3].xz), vec2(1.0)) < 0.001 ? 0.22 : 0.9;
     // roughness, metalness, and 1 for paint: it gets dirty, holds snow and wears a clear coat
     vMat = vec3(0.85, 0.0, 0.0);
-    if (${range(PART.PAINT)}) { vColor.rgb *= aPaint; vMat = vec3(0.24, 0.16, 1.0); }
+    if (${range(PART.PAINT)}) { vColor.rgb *= aPaint; vMat = vCalm < 0.5 ? uFinish : vec3(0.24, 0.16, 1.0); }
     else if (${range(PART.HEAD)}) { vEmit = vec3(0.92, 0.96, 1.0) * aLamp.x; vMat = vec3(0.1, 0.2, 0.0); }
     else if (${range(PART.TAIL)}) { vColor.rgb = vec3(0.34, 0.01, 0.01); vEmit = vec3(1.0, 0.016, 0.010) * aLamp.y; vMat = vec3(0.12, 0.1, 0.0); }
     else if (${range(PART.LEFT, PART.RIGHT)}) { vColor.rgb = vec3(0.32, 0.13, 0.02); vEmit = vec3(1.0, 0.36, 0.03) * (aPart < 4.5 ? aLamp.z : aLamp.w); vMat = vec3(0.14, 0.1, 0.0); }
@@ -145,6 +151,14 @@ class Fleet {
     this.n++;
   }
 
+  /** Another shape for the same cars. The old one is gone afterwards. */
+  reshape(geo: BufferGeometry): void {
+    this.mesh.geometry.dispose();
+    geo.setAttribute('aPaint', this.paint);
+    geo.setAttribute('aLamp', this.lamp);
+    this.mesh.geometry = geo;
+  }
+
   /** Adds another fleet's cars after this one's own. They show only in the reflection. */
   borrow(from: Fleet, count: number): void {
     this.main = this.n;
@@ -212,6 +226,13 @@ export class Cars {
   private blurs: Fleet[] = [];
   private hubs: Group[] = [];
   private heroLit = 0;
+  /** The car on show and how it looks. In the garage that may be one the player does not own yet. */
+  shown: PlayerCar = CARS.coupe;
+  private look: Look = { ...FACTORY.coupe };
+  private paintOf: readonly number[] = option('paint', FACTORY.coupe.paint).rgb;
+  /** Roughness, metal and lacquer of the player's paint. */
+  private finish = { value: new Vector3(0.24, 0.16, 1) };
+  readonly underglow = new Underglow();
   private nearZ = new Float32Array(ROAD_CARS);
 
   private thrift = { value: 0 };
@@ -230,6 +251,7 @@ export class Cars {
         inner.call(mat, sh, gl);
         sh.uniforms.uThrift = this.thrift;
         sh.uniforms.uKerb = this.kerbSide;
+        sh.uniforms.uFinish = this.finish;
       };
       return mat;
     };
@@ -267,7 +289,9 @@ export class Cars {
     for (const f of [...this.close, ...this.kerbClose]) f.mesh.castShadow = true;
     this.group.add(this.contacts.mesh);
 
-    const shell = heroGeometry();
+    const { id, track, wheelR, wheelBase } = this.shown;
+    const shell = heroGeometry(id, this.look.plate);
+    const rim = option('rims', this.look.rims);
     this.hero = new Fleet(shell, mat, 1);
     this.bonnet = new Fleet(front(shell), mat, 1);
     this.hero.mesh.castShadow = true;
@@ -276,9 +300,9 @@ export class Cars {
     for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
       const hub = new Group();
       const spin = new Group();
-      const spokes = new Fleet(heroWheel(x, false), mat, 1);
-      const blur = new Fleet(heroWheel(x, true), mat, 1);
-      hub.position.set((x * PLAYER_CAR.track) / 2, PLAYER_CAR.wheelR, (z * PLAYER_CAR.wheelBase) / 2);
+      const spokes = new Fleet(heroWheel(id, x, false, rim), mat, 1);
+      const blur = new Fleet(heroWheel(id, x, true, rim), mat, 1);
+      hub.position.set((x * track) / 2, wheelR, (z * wheelBase) / 2);
       spokes.mesh.castShadow = true;
       spin.add(spokes.mesh);
       hub.add(spin, blur.mesh);
@@ -288,9 +312,35 @@ export class Cars {
       this.spokes.push(spokes);
       this.blurs.push(blur);
     }
+    this.car.add(this.underglow.mesh);
     this.group.add(this.car);
     this.farther = [...this.far, ...this.dots];
     this.everyone = [...this.close, ...this.far, ...this.dots, ...this.parked, this.hero, this.bonnet, ...this.spokes, ...this.blurs];
+  }
+
+  /** Puts another car or another look on show. Builds only what changed. Never during a run: it makes new shapes. */
+  dress(car: PlayerCar, look: Look): void {
+    const other = car !== this.shown;
+    if (other || look.plate !== this.look.plate) {
+      const shell = heroGeometry(car.id, look.plate);
+      this.hero.reshape(shell);
+      this.bonnet.reshape(front(shell));
+    }
+    if (other || look.rims !== this.look.rims) {
+      const rim = option('rims', look.rims);
+      this.hubs.forEach((hub, i) => {
+        const x = i % 2 ? 1 : -1, z = i < 2 ? -1 : 1;
+        this.spokes[i]!.reshape(heroWheel(car.id, x, false, rim));
+        this.blurs[i]!.reshape(heroWheel(car.id, x, true, rim));
+        hub.position.set((x * car.track) / 2, car.wheelR, (z * car.wheelBase) / 2);
+      });
+    }
+    this.shown = car;
+    this.look = { ...look };
+    this.paintOf = option('paint', look.paint).rgb;
+    const { rough, metal, coat } = option('finish', look.finish);
+    this.finish.value.set(rough, metal, coat);
+    this.underglow.dress(car, option('glow', look.glow));
   }
 
   /** Lacquer costs a second look at the sky per pixel, so Low goes without. */
@@ -392,7 +442,7 @@ export class Cars {
     for (const f of this.parked) f.flush();
     // On the menu the player's car stands beside the road as well.
     const { x } = this.car.position;
-    if (Math.abs(x) > BARRIER_D) this.contacts.push(m.makeRotationY(this.car.rotation.y).setPosition(x, 0, 0), PLAYER_CAR.halfW, PLAYER_CAR.halfL);
+    if (Math.abs(x) > BARRIER_D) this.contacts.push(m.makeRotationY(this.car.rotation.y).setPosition(x, 0, 0), this.shown.halfW, this.shown.halfL);
     this.contacts.flush();
   }
 
@@ -416,11 +466,11 @@ export class Cars {
   /** The player's light bar blooms under braking. */
   private addHeroGlow(): void {
     const { position, rotation } = this.car;
-    const back = PLAYER_CAR.halfL + 0.15;
+    const back = this.shown.halfL + 0.15;
     for (const side of [-0.6, 0.6]) {
       const x = position.x + Math.cos(rotation.y) * side + Math.sin(rotation.y) * back;
       const z = -Math.sin(rotation.y) * side + Math.cos(rotation.y) * back;
-      this.glows.add(x, 0.75 + this.body.position.y, z, 1, 0.03, 0.02, 1.3, 0.55);
+      this.glows.add(x, BRAKE_Y[this.shown.id] + this.body.position.y, z, 1, 0.03, 0.02, 1.3, 0.55);
     }
   }
 
@@ -469,19 +519,19 @@ export class Cars {
     this.body.rotation.z = lerp(p.prevRoll, p.roll, alpha);
     // Above ~100 km/h a real spin rate aliases into a slow backwards roll, so the spokes blur instead.
     const fast = p.v > 16;
-    const step = Math.min((p.v / PLAYER_CAR.wheelR) * dt, 0.9);
+    const step = Math.min((p.v / this.shown.wheelR) * dt, 0.9);
     r.identity();
     for (let i = 0; i < 4; i++) {
       this.spinners[i]!.rotation.x -= step;
       if (i < 2) this.hubs[i]!.rotation.y = -p.steer * 0.3 + p.driftAngle * 0.9;
-      if (fast) this.blurs[i]!.push(r, HERO_PAINT, 0, 0, 0, 0);
-      else this.spokes[i]!.push(r, HERO_PAINT, 0, 0, 0, 0);
+      if (fast) this.blurs[i]!.push(r, this.paintOf, 0, 0, 0, 0);
+      else this.spokes[i]!.push(r, this.paintOf, 0, 0, 0, 0);
       this.blurs[i]!.flush();
       this.spokes[i]!.flush();
     }
     const stop = p.braking || p.crashed;
     for (const f of [this.hero, this.bonnet]) {
-      f.push(r, HERO_PAINT, 0.4 + 5 * lit, stop ? BRAKE_GLOW : 0.12 + TAIL_GLOW * lit, 0, 0);
+      f.push(r, this.paintOf, 0.4 + 5 * lit, stop ? BRAKE_GLOW : 0.12 + TAIL_GLOW * lit, 0, 0);
       f.flush();
     }
     this.setInside(this.inside);

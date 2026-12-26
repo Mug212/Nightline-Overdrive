@@ -16,6 +16,14 @@ const SETS = {
     { w: rain, at: 200, e: [-2.9, 1.0, 4.0, 0, 0.55, 0.2, 45] },
     { w: rain, at: 200, e: [0, 1.0, 5.4, 0, 0.65, 0, 38] },
   ],
+  heroes: ['coupe', 'drift', 'track', 'hyper'].flatMap((car) => [
+    { car, w: day, at: 1500, e: [2.0, 1.25, 4.9, 0.1, 0.55, 0.9, 40] },
+    { car, w: day, at: 1500, e: [-2.9, 1.0, -4.9, 0, 0.5, -0.8, 40] },
+    { car, w: day, at: 1500, e: [-5.4, 0.9, 0.1, 0, 0.6, 0, 46] },
+  ]),
+  backs: ['coupe', 'drift', 'track', 'hyper'].map((car) => ({ car, w: rain, at: 200, e: [0, 1.15, 5.2, 0, 0.62, 0, 38], look: { glow: 'ice' } })),
+  ours: ['coupe', 'drift', 'track', 'hyper'].map((car) => ({ car, w: rain, at: 200 })),
+  seats: ['drift', 'track', 'hyper'].flatMap((car) => [{ car, w: day, at: 1500, v: 'cockpit' }, { car, w: day, at: 1500, v: 'hood' }]),
   traffic: ['hatch', 'sedan', 'suv', 'van', 'semi', 'bus', 'police', 'bus', 'suv'].map((k, i) => ({
     w: i > 6 ? rain : day, at: 1500, k, e: i % 2 ? [-3.6, 1.3, -5.4, 0, 0.8, 0, 46] : [3.4, 1.4, 5.6, 0, 0.8, 0, 46], far: k === 'semi' ? 2.1 : k === 'bus' ? 1.7 : 1,
   })),
@@ -57,7 +65,7 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
     // Off the clock: the sheet decides when a frame is drawn.
     E.tick = () => {};
     for (const [i, s] of shots.entries()) {
-      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.start(s.at); g.seed(s.seed ?? 11); g.difficulty(0.7);
+      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
       E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
       R.camera.update = update;
       for (let k = 0; k < (s.steps ?? 700); k++) E.step();

@@ -1,7 +1,7 @@
 import { Sound } from '../audio/Sound';
 import { CONFIG } from '../config/config';
 import { TUNING } from '../config/tuning';
-import { VEHICLES } from '../config/vehicles';
+import { CARS, VEHICLES } from '../config/vehicles';
 import { InputManager, type InputAction } from '../input/InputManager';
 import type { GameRenderer } from '../render/GameRenderer';
 import { CHOICES, WEATHER, type WeatherChoice, type WeatherKind } from '../config/weather';
@@ -10,9 +10,11 @@ import { errorLog } from '../safety/ErrorLog';
 import { detectTier, QualityScaler } from '../safety/QualityScaler';
 import type { SafeStorage, Settings } from '../safety/SafeStorage';
 import { Outside, type OutsideNow } from '../services/Outside';
+import { Garage } from '../services/Garage';
 import { fetchJson } from '../services/SafeNetwork';
 import { WeatherSync } from '../services/WeatherSync';
 import { Bot } from '../sim/Bot';
+import { runPay } from '../sim/economy';
 import { Sim, type SimOptions } from '../sim/Sim';
 import { newInput, type SimSink } from '../sim/types';
 import { Hud } from '../ui/Hud';
@@ -44,6 +46,7 @@ export class GameEngine {
   readonly screens: Screens;
   readonly outside: Outside;
   readonly sound: Sound;
+  readonly garage: Garage;
   readonly drive = newInput();
   /** Dev and tests only: options for the next run, and a bot at the wheel. */
   runOptions: SimOptions = {};
@@ -77,6 +80,8 @@ export class GameEngine {
   private warmed = false;
   /** Dev and tests only: a sky that nothing else may change. */
   private forced: OutsideNow | null = null;
+  /** The garage is open, so the road is closed. */
+  private showroom = false;
 
   constructor(
     readonly render: GameRenderer,
@@ -104,10 +109,12 @@ export class GameEngine {
     });
     this.sound = new Sound(store.data.settings, (e) => errorLog.capture('sound', e));
     this.sound.wire(this.bus);
-    this.sound.prepare();
+    this.garage = new Garage(store.data.garage, () => store.save());
+    this.sound.prepare(CARS[this.garage.own.car].engine);
     this.hud = new Hud(ui, () => this.pause('user'), () => this.onAction('view'));
     this.input = new InputManager(ui, store.data.settings, (a) => this.onAction(a));
-    this.screens = new Screens(ui, store, {
+    render.dress(CARS[this.garage.own.car], this.garage.look);
+    this.screens = new Screens(ui, store, this.garage, {
       play: () => this.play(),
       resume: () => this.resume(),
       menu: () => this.toMenu(),
@@ -123,6 +130,17 @@ export class GameEngine {
       useCity: (c) => void sync.useCity(c),
       search: (q) => sync.search(q),
       searchOnline: (q) => sync.searchOnline(q),
+      toGarage: () => this.fsm.state === 'RESULTS' && this.toMenu(),
+      garage: {
+        showroom: (on) => this.setShowroom(on),
+        show: (car, look) => render.dress(CARS[car], look),
+        face: (angle) => render.camera.face(angle),
+        spin: (x, y) => render.camera.spin(x, y),
+        flames: () => (render.flames = 1.8),
+        frame: (x0, y0, x1, y1) => render.camera.frame(x0, y0, x1, y1),
+        bought: (big) => this.sound.bought(big),
+        engine: (car) => this.sound.setEngine(CARS[car].engine, true),
+      },
     });
     this.wireEffects();
     this.wireWindow();
@@ -359,7 +377,12 @@ export class GameEngine {
   }
 
   private fillMenuRoad(): void {
-    this.resetSim({ ...this.runOptions, fixedDifficulty: MENU_DIFFICULTY, parked: true });
+    this.resetSim({ ...this.runOptions, fixedDifficulty: MENU_DIFFICULTY, parked: true, showroom: this.showroom });
+  }
+
+  private setShowroom(on: boolean): void {
+    this.showroom = this.render.camera.showroom = on;
+    if (this.fsm.state === 'MENU') this.fillMenuRoad();
   }
 
   private applySide(): void {
@@ -405,7 +428,8 @@ export class GameEngine {
   private resetSim(opts: SimOptions): number {
     const seed = this.nextSeed ?? (Date.now() ^ (performance.now() * 1000)) >>> 0;
     this.applySide();
-    this.sim.reset(seed, { driveSide: this.side, grip: this.sky.grip, wind: this.sky.wind, ...opts });
+    this.sim.reset(seed, { driveSide: this.side, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, ...opts });
+    this.sound.setEngine(this.sim.player.car.engine, false);
     this.bot.reset(this.sim);
     this.loop.reset();
     this.alpha = 1;
@@ -424,12 +448,15 @@ export class GameEngine {
       bestCombo: s.bestCombo,
       nearMisses: s.nearMisses,
       insane: s.insane,
+      overdrives: s.overdrives,
     };
     const before = data.best;
     data.runs++;
     data.best = Math.max(before, summary.score);
+    const pay = runPay(summary);
+    this.garage.earn(pay.total);
     this.store.save();
-    this.screens.results(summary, before);
+    this.screens.results(summary, before, pay);
     this.bus.emit('runEnd', summary);
   }
 

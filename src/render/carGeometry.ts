@@ -1,13 +1,12 @@
-import { lerp } from '../core/math';
 import type { BufferGeometry } from 'three';
-import { PLAYER_CAR, VEHICLES, type VehicleKind } from '../config/vehicles';
+import { VEHICLES, type VehicleKind } from '../config/vehicles';
 import { CarBuilder, KERB, PART, type BodySpec } from './CarBuilder';
 
-const GLASS = '#0b0e12';
-const BLACK = '#0a0b0d';
-const TRIM = '#15171a';
-const CHROME = '#b9bec4';
-const WHITE = '#ffffff';
+export const GLASS = '#0b0e12';
+export const BLACK = '#0a0b0d';
+export const TRIM = '#15171a';
+export const CHROME = '#b9bec4';
+export const WHITE = '#ffffff';
 
 const SEDAN: BodySpec = {
   L: 4.6, W: 1.82, y0: 0.2,
@@ -33,18 +32,6 @@ const SUV: BodySpec = {
   roof: [[0.255, 1.1], [0.3, 1.24], [0.375, 1.52], [0.43, 1.68], [0.52, 1.74], [0.8, 1.71], [0.89, 1.64], [0.945, 1.42], [0.98, 1.16]],
   roofW: 0.73, axleF: 0.195, axleR: 0.8, wheelR: 0.375, flare: 0.02, crease: 0.014,
 };
-/** The player's car: long bonnet, cabin pushed back, wide hips, clipped tail. */
-const HERO: BodySpec = {
-  L: PLAYER_CAR.halfL * 2, W: PLAYER_CAR.halfW * 2, y0: 0.15,
-  deck: [[0, 0.5], [0.03, 0.575], [0.1, 0.66], [0.25, 0.79], [0.36, 0.84], [0.7, 0.95], [0.88, 0.955], [0.955, 0.985], [0.985, 0.995], [1, 0.94]],
-  belt: [[0, 0.46], [0.03, 0.53], [0.09, 0.64], [0.19, 0.77], [0.32, 0.775], [0.5, 0.79], [0.66, 0.86], [0.8, 0.915], [0.93, 0.9], [1, 0.84]],
-  plan: [[0, 0.7], [0.015, 0.83], [0.06, 0.93], [0.18, 0.985], [0.36, 0.955], [0.52, 0.945], [0.68, 0.98], [0.8, 1], [0.92, 0.975], [0.98, 0.915], [1, 0.87]],
-  roof: [[0.31, 0.79], [0.35, 0.87], [0.45, 1.09], [0.52, 1.2], [0.59, 1.235], [0.67, 1.215], [0.76, 1.12], [0.86, 0.995], [0.92, 0.93]],
-  roofW: 0.58, baseW: 0.89,
-  axleF: 0.5 - PLAYER_CAR.wheelBase / 2 / (PLAYER_CAR.halfL * 2), axleR: 0.5 + PLAYER_CAR.wheelBase / 2 / (PLAYER_CAR.halfL * 2),
-  wheelR: PLAYER_CAR.wheelR, flare: 0.02, crease: 0.016,
-};
-
 /** Nose points to -z. detail 1 for cars nearby, 0 for the far distance. */
 export const trafficGeometry = (kind: VehicleKind, detail: number): BufferGeometry => {
   const g = new CarBuilder(detail);
@@ -119,17 +106,45 @@ const wheels = (g: CarBuilder, s: { L: number; W: number; axleF: number; axleR: 
 
 /** Letters for number plates and signs, as strokes in a box from 0 to 1: x0, y0, x1, y1. */
 const GLYPHS: Record<string, [number, number, number, number][]> = {
+  0: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0.3, 0.3, 0.7, 0.7]],
+  1: [[0.2, 0.75, 0.55, 1], [0.55, 1, 0.55, 0], [0.15, 0, 0.95, 0]],
+  2: [[0, 1, 1, 1], [1, 1, 1, 0.55], [1, 0.55, 0, 0], [0, 0, 1, 0]],
+  3: [[0, 1, 1, 1], [1, 1, 1, 0], [0.25, 0.52, 1, 0.52], [1, 0, 0, 0]],
   4: [[0.75, 0, 0.75, 1], [0.75, 1, 0, 0.35], [0, 0.35, 1, 0.35]],
+  5: [[1, 1, 0, 1], [0, 1, 0, 0.55], [0, 0.55, 1, 0.55], [1, 0.55, 1, 0], [1, 0, 0, 0]],
+  6: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.52], [1, 0.52, 0, 0.52]],
   7: [[0, 1, 1, 1], [1, 1, 0.35, 0]],
-  N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
-  T: [[0, 1, 1, 1], [0.5, 1, 0.5, 0]],
-  W: [[0, 1, 0.22, 0], [0.22, 0, 0.5, 0.75], [0.5, 0.75, 0.78, 0], [0.78, 0, 1, 1]],
-  O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]],
-  V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
-  E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.85, 0.5], [0, 0, 1, 0]],
-  R: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5], [0.4, 0.5, 1, 0]],
+  8: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0, 0.52, 1, 0.52]],
+  9: [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0.48], [0, 0.48, 1, 0.48]],
+  A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.36, 0.78, 0.36]],
+  B: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 0.8, 0.54], [0, 0.54, 1, 0.54], [1, 0.54, 1, 0], [1, 0, 0, 0]],
+  C: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0]],
   D: [[0, 0, 0, 1], [0, 1, 0.75, 1], [0.75, 1, 1, 0.75], [1, 0.75, 1, 0.25], [1, 0.25, 0.75, 0], [0.75, 0, 0, 0]],
+  E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.85, 0.5], [0, 0, 1, 0]],
+  F: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.8, 0.5]],
+  G: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.46], [1, 0.46, 0.5, 0.46]],
+  H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]],
+  I: [[0.5, 0, 0.5, 1], [0.15, 1, 0.85, 1], [0.15, 0, 0.85, 0]],
+  J: [[1, 1, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0.35]],
+  K: [[0, 0, 0, 1], [1, 1, 0, 0.42], [0.3, 0.6, 1, 0]],
+  L: [[0, 1, 0, 0], [0, 0, 1, 0]],
+  M: [[0, 0, 0, 1], [0, 1, 0.5, 0.35], [0.5, 0.35, 1, 1], [1, 1, 1, 0]],
+  N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
+  O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]],
+  P: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.48], [1, 0.48, 0, 0.48]],
+  Q: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0.55, 0.4, 1.1, -0.12]],
+  R: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5], [0.4, 0.5, 1, 0]],
+  S: [[1, 1, 0, 1], [0, 1, 0, 0.52], [0, 0.52, 1, 0.52], [1, 0.52, 1, 0], [1, 0, 0, 0]],
+  T: [[0, 1, 1, 1], [0.5, 1, 0.5, 0]],
+  U: [[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 1]],
+  V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
+  W: [[0, 1, 0.22, 0], [0.22, 0, 0.5, 0.75], [0.5, 0.75, 0.78, 0], [0.78, 0, 1, 1]],
+  X: [[0, 0, 1, 1], [0, 1, 1, 0]],
+  Y: [[0, 1, 0.5, 0.5], [1, 1, 0.5, 0.5], [0.5, 0.5, 0.5, 0]],
+  Z: [[0, 1, 1, 1], [1, 1, 0, 0], [0, 0, 1, 0]],
 };
+/** Every character a plate can carry. */
+export const LETTERS = Object.keys(GLYPHS).join('');
 
 interface Type { axis: 'front' | 'rear'; w: number; h: number; step: number; t: number; color: string; part: number; lift: number }
 const PLATE_TYPE: Type = { axis: 'rear', w: 0.037, h: 0.062, step: 0.065, t: 0.0058, color: '#101215', part: PART.TRIM, lift: 0.015 };
@@ -152,7 +167,7 @@ const letters = (g: CarBuilder, text: string, y: number, o: Type = PLATE_TYPE): 
   });
 };
 
-const plate = (g: CarBuilder, axis: 'front' | 'rear', y: number, text = ''): void => {
+export const plate = (g: CarBuilder, axis: 'front' | 'rear', y: number, text = ''): void => {
   const q = (w: number, h: number): [[number, number], [number, number], [number, number], [number, number]] => {
     const s = axis === 'rear' ? 1 : -1;
     return [[-w * s, y - h], [w * s, y - h], [w * s, y + h], [-w * s, y + h]];
@@ -235,7 +250,7 @@ const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
   plate(g, 'rear', suv ? 0.74 : hatch ? 0.63 : 0.6);
   if (near(g)) {
     g.tube(-wx * 0.55, 0.27, L / 2 - 0.2, L / 2 + 0.03, 0.036, CHROME, PART.ALLOY, '#050505');
-    gaps(g, Z, s, belt, kind);
+    gaps(g, Z, s, belt);
     mirrors(g, wx, Z(a) + 0.18, belt + 0.03);
   }
   if (kind === 'police') {
@@ -251,27 +266,29 @@ const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
 };
 
 /** Shut lines, handles and the sill: small, but without them a body looks like a toy. */
-const gaps = (g: CarBuilder, Z: (t: number) => number, s: BodySpec, belt: number, kind: VehicleKind | 'hero'): void => {
+export const gaps = (g: CarBuilder, Z: (t: number) => number, s: BodySpec, belt: number, own?: { doors: number[]; handle: number; hood: number }): void => {
   const v = (z: number, y0: number, y1: number, lean = 0): void =>
     void g.pair('side', [[z - 0.006, y0], [z + 0.006, y0], [z + 0.006 + lean, y1], [z - 0.006 + lean, y1]], '#050506', PART.TRIM, { nu: 1, nv: 8, lift: 0.002, clear: true });
   const lo = s.y0 + 0.13;
-  const doors = kind === 'hero' ? [0.375, 0.66] : [0.355, 0.555, 0.735];
-  for (const [i, t] of doors.entries()) v(Z(t), lo, belt - 0.02, kind === 'hero' && i === 1 ? 0.08 : 0);
+  const doors = own?.doors ?? [0.355, 0.555, 0.735];
+  for (const [i, t] of doors.entries()) v(Z(t), lo, belt - 0.02, own && i === 1 ? 0.08 : 0);
   g.pair('side', [[Z(doors[0]!), lo - 0.006], [Z(doors[doors.length - 1]!), lo - 0.006], [Z(doors[doors.length - 1]!), lo + 0.006], [Z(doors[0]!), lo + 0.006]], '#050506', PART.TRIM, { nu: 8, nv: 1, lift: 0.002 });
-  for (const t of kind === 'hero' ? [0.61] : [0.51, 0.69]) {
-    const y = belt - (kind === 'hero' ? 0.1 : 0.12);
+  for (const t of own ? [own.handle] : [0.51, 0.69]) {
+    const y = belt - (own ? 0.1 : 0.12);
     g.pair('side', [[Z(t) - 0.09, y], [Z(t) + 0.09, y + 0.004], [Z(t) + 0.09, y + 0.034], [Z(t) - 0.09, y + 0.03]], CHROME, PART.ALLOY, { nu: 2, nv: 1, lift: 0.018 });
   }
   // Sill trim.
   g.pair('side', [[Z(s.axleF) + 0.45, s.y0 + 0.02], [Z(s.axleR) - 0.45, s.y0 + 0.02], [Z(s.axleR) - 0.45, s.y0 + 0.1], [Z(s.axleF) + 0.45, s.y0 + 0.1]], TRIM, PART.TRIM, { nu: 8, nv: 1, lift: 0.006 });
   // Bonnet edge.
-  const wx = s.W / 2;
-  g.pair('top', [[wx * 0.74, Z(0.3)], [wx * 0.752, Z(0.3)], [wx * 0.70, Z(0.055)], [wx * 0.688, Z(0.055)]], '#050506', PART.TRIM, { nu: 1, nv: 8, lift: 0.002 });
+  const wx = s.W / 2, back = own?.hood ?? 0.3;
+  g.pair('top', [[wx * 0.74, Z(back)], [wx * 0.752, Z(back)], [wx * 0.70, Z(0.055)], [wx * 0.688, Z(0.055)]], '#050506', PART.TRIM, { nu: 1, nv: 8, lift: 0.002 });
 };
 
-const mirrors = (g: CarBuilder, wx: number, z: number, y: number): void => {
+/** foot is where a stalk stands on the door, for bodies whose doors end well below the mirror. */
+export const mirrors = (g: CarBuilder, wx: number, z: number, y: number, foot = 0): void => {
   for (const s of [-1, 1]) {
     g.box(s * (wx * 0.93 + 0.01), y + 0.005, z + 0.005, 0.14, 0.026, 0.06, BLACK, PART.TRIM);
+    if (foot) g.box(s * (wx * 0.93 - 0.035), (foot + y) / 2 + 0.005, z + 0.005, 0.03, y - foot + 0.02, 0.07, BLACK, PART.TRIM);
     g.pod(s * (wx * 0.93 + 0.125), y + 0.045, z, 0.185, 0.115, 0.17, WHITE, PART.PAINT, '#2a3038', PART.GLASS);
   }
 };
@@ -423,74 +440,3 @@ const semi = (g: CarBuilder, L: number, W: number, H: number): void => {
     g.box(0, 0.5, z, W * 0.8, 0.14, 0.14, '#0b0c0d', PART.TRIM);
   }
 };
-
-/** The player's body without wheels, so it can lean over them. */
-export const heroGeometry = (): BufferGeometry => {
-  const s = HERO;
-  const { L, W } = s;
-  const wx = W / 2;
-  const Z = (t: number): number => (t - 0.5) * L;
-  const g = new CarBuilder(1);
-  g.body(s);
-  // Cabin: one dark visor from screen to tail, broken by a body-colour roof.
-  g.cabin = { belt: 0.88, top: 1.1, seat: Z(0.62) };
-  g.decal('top', [[-wx * 0.54, Z(0.5)], [wx * 0.54, Z(0.5)], [wx * 0.76, Z(0.335)], [-wx * 0.76, Z(0.335)]], GLASS, PART.GLASS, { nu: 14, nv: 9 });
-  g.decal('top', [[-wx * 0.66, Z(0.895)], [wx * 0.66, Z(0.895)], [wx * 0.5, Z(0.695)], [-wx * 0.5, Z(0.695)]], GLASS, PART.GLASS, { nu: 14, nv: 9 });
-  // Louvres over the rear glass.
-  for (let i = 0; i < 3; i++) {
-    const t = 0.745 + i * 0.045, w = wx * (0.545 + i * 0.03);
-    g.decal('top', [[-w, Z(t + 0.012)], [w, Z(t + 0.012)], [w * 0.985, Z(t)], [-w * 0.985, Z(t)]], '#101215', PART.GLOSS, { nu: 12, nv: 1, lift: 0.022 });
-  }
-  g.pair('side', [[Z(0.395), 0.83], [Z(0.79), 0.945], [Z(0.7), 1.105], [Z(0.52), 1.125]], BLACK, PART.GLOSS, { nu: 16, nv: 5, lift: 0.003 });
-  g.pair('side', [[Z(0.43), 0.858], [Z(0.655), 0.92], [Z(0.655), 1.092], [Z(0.525), 1.1]], GLASS, PART.GLASS, { nu: 8, nv: 4, lift: 0.008 });
-  g.pair('side', [[Z(0.67), 0.93], [Z(0.755), 0.955], [Z(0.7), 1.075], [Z(0.67), 1.085]], GLASS, PART.GLASS, { nu: 4, nv: 3, lift: 0.008 });
-  g.cabin = null;
-  // Nose: slim lamps, wide dark intake, splitter.
-  g.pair('front', [[wx * 0.95, 0.6], [wx * 0.5, 0.52], [wx * 0.48, 0.56], [wx * 0.93, 0.68]], '#0b0d10', PART.LENS, { nu: 10, nv: 3, lift: 0.004 });
-  g.pair('front', [[wx * 0.92, 0.645], [wx * 0.52, 0.542], [wx * 0.52, 0.555], [wx * 0.92, 0.665]], WHITE, PART.HEAD, { nu: 10, nv: 1, lift: 0.012 });
-  g.pair('front', [[wx * 0.84, 0.595], [wx * 0.72, 0.57], [wx * 0.72, 0.6], [wx * 0.84, 0.63]], WHITE, PART.HEAD, { nu: 3, nv: 3, round: 0.8, lift: 0.014 });
-  g.decal('front', [[wx * 0.62, 0.22], [-wx * 0.62, 0.22], [-wx * 0.72, 0.42], [wx * 0.72, 0.42]], '#08090a', PART.TRIM, { nu: 10, nv: 3, round: 0.08 });
-  g.pair('front', [[wx * 0.9, 0.27], [wx * 0.72, 0.25], [wx * 0.76, 0.42], [wx * 0.88, 0.45]], '#08090a', PART.TRIM, { nu: 9, nv: 6, round: 0.12 });
-  for (let i = 0; i < 4; i++) g.decal('front', [[wx * 0.6, 0.25 + i * 0.045], [-wx * 0.6, 0.25 + i * 0.045], [-wx * 0.6, 0.258 + i * 0.045], [wx * 0.6, 0.258 + i * 0.045]], '#2c3036', PART.GLOSS, { nu: 10, nv: 1, lift: 0.01 });
-  g.lip(s, 'front', { y: 0.14, h: 0.022, out: 0.03, deep: 0.3, reach: 0.12, color: '#0a0b0d', part: PART.TRIM });
-  // Bonnet vents.
-  g.pair('top', [[wx * 0.2, Z(0.27)], [wx * 0.46, Z(0.27)], [wx * 0.42, Z(0.215)], [wx * 0.24, Z(0.215)]], '#0a0b0c', PART.TRIM, { nu: 4, nv: 3 });
-  // Slats across them, which the bonnet camera sees from very close.
-  for (let i = 0; i < 4; i++) {
-    const t = 0.222 + i * 0.0125, k = (t - 0.215) / 0.055;
-    const a = wx * lerp(0.245, 0.205, k), b = wx * lerp(0.415, 0.455, k);
-    g.pair('top', [[a, Z(t + 0.0055)], [b, Z(t + 0.0055)], [b, Z(t)], [a, Z(t)]], '#3a3e44', PART.GLOSS, { nu: 3, nv: 1, lift: 0.012 });
-  }
-
-  // Tail: this is what the player looks at all night.
-  g.decal('rear', [[-wx * 0.92, 0.665], [wx * 0.92, 0.665], [wx * 0.92, 0.815], [-wx * 0.92, 0.815]], '#08090b', PART.GLOSS, { nu: 44, nv: 4, round: 0.03, lift: 0.004 });
-  g.decal('rear', [[-wx * 0.9, 0.752], [wx * 0.9, 0.752], [wx * 0.9, 0.772], [-wx * 0.9, 0.772]], WHITE, PART.TAIL, { nu: 44, nv: 1, lift: 0.012 });
-  // Hooked ends give the car its own signature at distance.
-  g.pair('rear', [[wx * 0.84, 0.69], [wx * 0.905, 0.69], [wx * 0.905, 0.752], [wx * 0.88, 0.752]], WHITE, PART.TAIL, { nu: 2, nv: 3, lift: 0.012 });
-  g.pair('rear', [[wx * 0.56, 0.69], [wx * 0.84, 0.69], [wx * 0.845, 0.706], [wx * 0.56, 0.706]], WHITE, PART.TAIL, { nu: 6, nv: 1, lift: 0.012 });
-  g.pair('rear', [[wx * 0.58, 0.716], [wx * 0.86, 0.716], [wx * 0.87, 0.74], [wx * 0.58, 0.74]], WHITE, [PART.LEFT, PART.RIGHT], { nu: 5, nv: 1, lift: 0.01 });
-  g.decal('rear', [[-0.34, 0.5], [0.34, 0.5], [0.36, 0.635], [-0.36, 0.635]], '#0b0c0e', PART.GLOSS, { nu: 4, nv: 2, round: 0.06 });
-  plate(g, 'rear', 0.567, 'OVERDRV');
-  g.pair('rear', [[wx * 0.74, 0.42], [wx * 0.86, 0.43], [wx * 0.86, 0.58], [wx * 0.8, 0.57]], '#08090a', PART.TRIM, { nu: 6, nv: 5 });
-  g.pair('rear', [[wx * 0.45, 0.455], [wx * 0.68, 0.455], [wx * 0.68, 0.47], [wx * 0.45, 0.47]], '#6a0d08', PART.LENS, { nu: 3, nv: 1, lift: 0.006 });
-  // Diffuser with fins, and four round tips.
-  g.decal('rear', [[-wx * 0.74, 0.25], [wx * 0.74, 0.25], [wx * 0.68, 0.42], [-wx * 0.68, 0.42]], '#0b0c0e', PART.TRIM, { nu: 12, nv: 3, round: 0.04 });
-  g.lip(s, 'rear', { y: 0.21, h: 0.07, out: -0.02, deep: 0.4, reach: 0.05, color: '#0b0c0e', part: PART.TRIM });
-  for (let i = -3; i <= 3; i++) g.box(i * 0.14, 0.292, L / 2 - 0.005, 0.014, 0.1, 0.11, '#1b1d21', PART.GLOSS);
-  for (const x of PLAYER_CAR.pipes) g.tube(x, PLAYER_CAR.pipeY, L / 2 - 0.16, L / 2 + 0.055, 0.052, '#8b9096', PART.ALLOY, '#060606');
-  // The ducktail is part of the body; a dark edge finishes it.
-  g.decal('top', [[-wx * 0.8, Z(0.992)], [wx * 0.8, Z(0.992)], [wx * 0.8, Z(0.979)], [-wx * 0.8, Z(0.979)]], '#0c0d0f', PART.GLOSS, { nu: 20, nv: 1, lift: 0.006 });
-  // Three gills behind the front wheel.
-  for (let i = 0; i < 3; i++) {
-    const z = Z(0.352) + i * 0.058;
-    g.pair('side', [[z, 0.44], [z + 0.026, 0.44], [z + 0.07, 0.64], [z + 0.044, 0.64]], '#050607', PART.TRIM, { nu: 1, nv: 5, lift: 0.003 });
-  }
-  gaps(g, Z, s, 0.82, 'hero');
-  mirrors(g, wx * 0.97, Z(0.425), 0.875);
-  g.box(0, 1.262, Z(0.7), 0.03, 0.07, 0.16, '#101215', PART.GLOSS, 0.05, 0.4);
-  for (const side of [-1, 1]) for (const t of [s.axleF, s.axleR]) g.caliper(side * (PLAYER_CAR.track / 2), PLAYER_CAR.wheelR, Z(t), PLAYER_CAR.wheelR, side, '#d4321e');
-  return g.build();
-};
-
-export const heroWheel = (side: number, blur: boolean): BufferGeometry =>
-  new CarBuilder(1).wheel(0, 0, 0, PLAYER_CAR.wheelR, 0.27, { side, blur, rim: '#7d848c', rimSize: 0.79 }).build();

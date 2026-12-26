@@ -4,7 +4,7 @@ import { Bot } from '../../src/sim/Bot';
 import { Sim } from '../../src/sim/Sim';
 import { NULL_SINK, newInput, type SimSink } from '../../src/sim/types';
 
-/** The proof covers 1,000 seeds. It is split into files so Vitest can run them on separate cores. */
+/** The proof covers 1,000 seeds: half with the coupe, the rest shared by the other cars. It is split into files so Vitest can run them on separate cores. */
 export const SHARDS = 10;
 const SEEDS = Number(process.env.FAIR_SEEDS ?? 1000);
 const SECONDS = 60;
@@ -18,7 +18,9 @@ const play = (seed: number, difficulty: number, side: 1 | -1): { crashedAt: numb
   const input = newInput();
   // A third of the seeds each on dry, wet and snowy road. The slippery ones also get a storm wind.
   const weather = seed % 3;
-  sim.reset(seed, { driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
+  // Every car gets a share of the roads, half of them the coupe.
+  const car = (['coupe', 'drift', 'coupe', 'track', 'coupe', 'hyper'] as const)[Math.floor(seed / 7919 / SHARDS) % 6]!;
+  sim.reset(seed, { car, driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
   bot.reset(sim);
   let kmh = 0;
   for (let i = 0; i < SECONDS * 60; i++) {

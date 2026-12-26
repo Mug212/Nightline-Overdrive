@@ -1,3 +1,4 @@
+import type { EngineKind } from '../config/vehicles';
 import { WEATHER, type WeatherKind } from '../config/weather';
 import type { EventBus } from '../core/events';
 import { clamp, damp, lerp } from '../core/math';
@@ -9,7 +10,7 @@ import type { Baked } from './bake';
 import { Band, type Mood } from './Band';
 import BakeWorker from './bake?worker&inline';
 import { BEAT, STEMS } from './music';
-import { NEEDED, RECIPES } from './recipes';
+import { listOf, NEEDED, type Order, RECIPES } from './recipes';
 import { type Clip, ENGINE_RPM, engineCycles, type Job } from './synth';
 
 /** Always-running recordings beside the engine. Silent until something turns them up. */
@@ -25,6 +26,8 @@ const EARS: Record<ViewSetting, { engine: number; cut: number; outside: number; 
   heli: { engine: 0.42, cut: 2600, outside: 0.45, wrap: 4000, roof: 0, rotor: 0.3 },
 };
 const MAX_SHOTS = 16;
+/** Idle, the speed just after pulling away, and the most, in turns per minute. */
+const REVS: Record<EngineKind, [idle: number, low: number, top: number]> = { v8: [950, 1900, 8550], six: [900, 1850, 8000], four: [1250, 2300, 8800], twelve: [1050, 2200, 9100] };
 
 /** A parameter that is sent to the audio thread only when it has really changed. */
 class Dial {
@@ -42,6 +45,8 @@ class Dial {
 }
 
 interface Voice {
+  src: AudioBufferSourceNode;
+  out: GainNode;
   rate: AudioParam;
   gain: Dial;
   rpm: number;
@@ -59,7 +64,13 @@ export class Sound {
   private helper: Worker | null = null;
   private raw = new Map<string, Clip>();
   private buffers = new Map<string, AudioBuffer>();
-  private todo = RECIPES.map(([name, make]) => ({ name, make, job: null as Job | null }));
+  private todo: { name: string; make: () => Job; job: Job | null }[] = [];
+  private asked = new Set<EngineKind>();
+  private engine: EngineKind = 'v8';
+  /** Whose recordings are playing. */
+  private playing: EngineKind | null = null;
+  /** Seconds left of the blip that introduces an engine. */
+  private blip = 0;
   private rng = new Rng(808);
   private master!: GainNode;
   private music!: GainNode;
@@ -105,7 +116,26 @@ export class Sound {
   // --- Building ---------------------------------------------------------------------------------
 
   /** Starts calculating the recordings on another core. */
-  prepare(): void {
+  prepare(engine: EngineKind): void {
+    this.engine = engine;
+    this.order({ engine, rest: true });
+  }
+
+  /** Another car. Its engine takes over as soon as it has been calculated. blip lets it be heard at once. */
+  setEngine(engine: EngineKind, blip: boolean): void {
+    if (blip) this.blip = 1.3;
+    if (engine === this.engine) return;
+    this.engine = engine;
+    this.order({ engine, rest: false });
+  }
+
+  private order(o: Order): void {
+    if (this.asked.has(o.engine)) return;
+    this.asked.add(o.engine);
+    const fresh = listOf(o).map(([name, make]) => ({ name, make, job: null }));
+    this.todo = [...this.todo, ...fresh];
+    // A worker that is still busy does this next.
+    if (this.helper) return this.helper.postMessage(o);
     try {
       const w = new BakeWorker();
       this.helper = w;
@@ -120,7 +150,9 @@ export class Sound {
         this.dismiss();
       };
       // Some embedded frames accept a worker and never run it.
-      setTimeout(() => this.todo.length === RECIPES.length && this.dismiss(), 6000);
+      const all = this.todo.length;
+      setTimeout(() => this.helper === w && this.todo.length >= all && this.dismiss(), 6000);
+      w.postMessage(o);
     } catch {
       this.helper = null;
     }
@@ -147,6 +179,10 @@ export class Sound {
       if (performance.now() >= end) break;
     }
     return this.todo.length === 0;
+  }
+
+  private has(name: string): boolean {
+    return this.raw.has(name) || this.buffers.has(name);
   }
 
   private buffer(name: string): AudioBuffer | null {
@@ -214,8 +250,12 @@ export class Sound {
   /** Starts the loops as soon as their recordings are ready. */
   private startLoops(): void {
     const { ctx } = this;
-    if (this.started || !ctx || this.todo.length > RECIPES.length - NEEDED) return;
+    if (!ctx || (this.started && this.playing === this.engine)) return;
+    if (this.todo.some((t) => t.name.startsWith(this.engine))) return;
+    if (this.started) return this.startEngine(ctx);
+    if (RECIPES.slice(0, NEEDED).some(([name]) => !this.has(name))) return;
     this.started = true;
+    this.startEngine(ctx);
     const at = ctx.currentTime + 0.05;
     const loop = (name: string, to: AudioNode): { src: AudioBufferSourceNode; gain: GainNode } => {
       const src = ctx.createBufferSource();
@@ -224,18 +264,9 @@ export class Sound {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       src.connect(gain).connect(to);
-      // All at the same moment: every engine recording begins on the same crank angle, and their speeds stay in proportion, so blending two never cancels.
       src.start(at);
       return { src, gain };
     };
-    for (const set of ['on', 'off']) {
-      ENGINE_RPM.forEach((rpm, i) => {
-        const v = loop(set + i, this.engineBus);
-        // The exact speed of the recording, after rounding to whole samples.
-        const exact = (engineCycles(rpm) * 120) / v.src.buffer!.duration;
-        this.voices.push({ rate: v.src.playbackRate, gain: new Dial(v.gain.gain, 0.04), rpm: exact });
-      });
-    }
     const shape: Record<Loop, [clip: string, type: BiquadFilterType | null, hz: number]> = {
       air: ['air', 'lowpass', 500], wet: ['air', 'highpass', 1500], road: ['road', null, 0], rain: ['rain', null, 0], drizzle: ['air', 'highpass', 3200], squeal: ['squeal', null, 0], jet: ['jet', null, 0], rotor: ['rotor', null, 0],
     };
@@ -262,6 +293,33 @@ export class Sound {
     osc.connect(g).connect(this.engineBus);
     osc.start(at);
     this.whine = { hz: new Dial(osc.frequency, 0.05), gain: new Dial(g.gain, 0.06) };
+  }
+
+  /** Lets one engine fade out and starts the recordings of another. */
+  private startEngine(ctx: BaseAudioContext): void {
+    const at = ctx.currentTime + 0.05;
+    for (const v of this.voices) {
+      v.out.gain.cancelScheduledValues(at);
+      v.out.gain.setTargetAtTime(0, at, 0.03);
+      v.src.stop(at + 0.25);
+      v.src.onended = () => v.out.disconnect();
+    }
+    this.voices = [];
+    for (const set of ['on', 'off']) {
+      ENGINE_RPM.forEach((rpm, i) => {
+        const src = ctx.createBufferSource(), out = ctx.createGain();
+        src.buffer = this.buffer(`${this.engine}.${set}${i}`);
+        src.loop = true;
+        out.gain.value = 0;
+        src.connect(out).connect(this.engineBus);
+        // All at the same moment: every recording begins on the same crank angle, and their speeds stay in proportion, so blending two never cancels.
+        src.start(at);
+        // The exact speed of the recording, after rounding to whole samples.
+        this.voices.push({ src, out, rate: src.playbackRate, gain: new Dial(out.gain, 0.04), rpm: (engineCycles(rpm) * 120) / src.buffer!.duration });
+      });
+    }
+    this.playing = this.engine;
+    this.sentRpm = 0;
   }
 
   // --- Control ----------------------------------------------------------------------------------
@@ -353,6 +411,17 @@ export class Sound {
     this.shot('click', 0.45);
   }
 
+  /** Up the chord that is playing. A car gets a longer run than a pot of paint. */
+  bought(big: boolean): void {
+    const { ctx, band } = this;
+    if (!ctx) return;
+    const at = band ? band.soon() : ctx.currentTime;
+    for (let i = 0; i < (big ? 7 : 3); i++) {
+      const hz = band ? band.note(at, i) : CHIME * 2 ** ([0, 3, 7, 12, 15, 19, 24][i]! / 12);
+      this.shot('chime', 0.26, { rate: hz / CHIME, when: at - ctx.currentTime + (i * BEAT) / 4, pan: (i % 2 ? 1 : -1) * 0.2 });
+    }
+  }
+
   private muffled(g: number): number {
     return this.settings.view === 'cockpit' ? g * 0.55 : this.settings.view === 'heli' ? g * 0.3 : g;
   }
@@ -394,10 +463,14 @@ export class Sound {
       if (!this.started || dt <= 0 || this.ctx.state !== 'running') return;
       this.clock += dt;
       const p = sim.player;
-      const target = p.crashed ? 0 : onMenu ? 950 + 40 * Math.sin(this.clock * 1.7) : 1900 + 6650 * p.rpm + (p.nitroOn ? 250 : 0);
-      this.rpm = damp(this.rpm, target, p.crashed ? 3 : 15, dt);
+      const [idle, low, top] = REVS[this.engine];
+      // Heard once its own recordings play, not the engine it replaces.
+      if (this.playing === this.engine) this.blip = onMenu ? Math.max(0, this.blip - dt) : 0;
+      const rev = this.blip > 0.75 && this.blip < 1.25;
+      const target = p.crashed ? 0 : onMenu ? idle + 40 * Math.sin(this.clock * 1.7) + (rev ? 5200 : 0) : low + (top - low) * p.rpm + (p.nitroOn ? 250 : 0);
+      this.rpm = damp(this.rpm, target, p.crashed ? 3 : onMenu ? 6 : 15, dt);
       this.cut -= dt;
-      this.load = damp(this.load, onMenu || p.crashed || this.cut > 0 ? 0 : p.nitroOn ? 1 : clamp(0.48 + p.accel * 0.13, 0, 1), this.cut > 0 ? 45 : 14, dt);
+      this.load = damp(this.load, rev ? 1 : onMenu || p.crashed || this.cut > 0 ? 0 : p.nitroOn ? 1 : clamp(0.48 + p.accel * 0.13, 0, 1), this.cut > 0 ? 45 : 14, dt);
       for (const k in this.sky) {
         const f = k as keyof typeof this.sky;
         this.sky[f] = damp(this.sky[f], WEATHER[this.kind][f], 1.2, dt);
@@ -419,7 +492,7 @@ export class Sound {
   private play(sim: Sim, onMenu: boolean): void {
     const { mood } = this, p = sim.player;
     if (!this.band) {
-      if (!STEMS.every((s) => this.raw.has(s) || this.buffers.has(s))) return;
+      if (!STEMS.every((s) => this.has(s))) return;
       const ctx = this.ctx!;
       this.band = new Band(ctx, this.music, (n) => this.buffer(n)!, (name, at, from) => this.shot(name, name === 'rise' ? 0.4 : 0.75, { when: at - ctx.currentTime, from, music: true }));
     }
@@ -449,7 +522,7 @@ export class Sound {
     const mixUp = clamp((rpm - ENGINE_RPM[k]!) / (ENGINE_RPM[k + 1]! - ENGINE_RPM[k]!), 0, 1);
     const n = ENGINE_RPM.length;
     // A steady cruise is quieter than a pull, so the ear gets a rest and an overtake sounds like one.
-    const loud = (onMenu ? 0.3 : (0.38 + 0.5 * load) * lerp(0.75, 1.08, rpm / 8800)) * ear.engine * this.engineLevel * (wreck ? clamp(rpm / 4000, 0, 1) : 1);
+    const loud = (onMenu ? 0.3 + 0.35 * Math.min(1, this.blip) : (0.38 + 0.5 * load) * lerp(0.75, 1.08, rpm / 8800)) * ear.engine * this.engineLevel * (wreck ? clamp(rpm / 4000, 0, 1) : 1);
     // Every recording changes speed at the same instant, so they never drift out of step.
     const turn = Math.abs(rpm - this.sentRpm) > rpm * 0.0015;
     if (turn) this.sentRpm = rpm;

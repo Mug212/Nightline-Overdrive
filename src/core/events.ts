@@ -52,6 +52,7 @@ export interface RunSummary {
   bestCombo: number;
   nearMisses: number;
   insane: number;
+  overdrives: number;
 }
 
 type Handler<T> = (payload: T) => void;

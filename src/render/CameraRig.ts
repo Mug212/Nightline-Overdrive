@@ -30,6 +30,15 @@ export class CameraRig {
   private t = 0;
   private portrait = false;
   private orbit = 0;
+  /** The garage: one car on an empty road, turned by hand. */
+  showroom = false;
+  private turn = 2.45;
+  private goal = 2.45;
+  private lift = 0.2;
+  private liftGoal = 0.2;
+  /** Seconds since the player last touched the picture. */
+  private idle = 0;
+  private free = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
   get inside(): boolean {
     return this.view === 'cockpit';
@@ -75,10 +84,56 @@ export class CameraRig {
     this.cam.updateProjectionMatrix();
   }
 
+  /** The part of the picture that no panel covers. */
+  frame(x0: number, y0: number, x1: number, y1: number): void {
+    Object.assign(this.free, { x0, y0, x1: Math.max(x0 + 0.1, x1), y1: Math.max(y0 + 0.1, y1) });
+  }
+
+  /** Turns to an angle by the shorter way. 0 looks at the tail, half a turn at the nose. */
+  face(angle: number): void {
+    this.goal = angle + Math.round((this.turn - angle) / (2 * Math.PI)) * 2 * Math.PI;
+    this.liftGoal = 0.2;
+    this.idle = 0;
+  }
+
+  spin(x: number, y: number): void {
+    this.goal -= x * 4.2;
+    this.liftGoal = clamp(this.liftGoal + y * 1.4, 0.05, 0.75);
+    this.idle = 0;
+  }
+
+  private garageShot(d: number, dt: number): void {
+    const { cam, free } = this;
+    this.idle += dt;
+    // Slowly round and round when nobody is turning it, as on a motor show stand.
+    if (this.idle > 5 && !this.reducedMotion) this.goal -= dt * 0.12 * Math.min(1, (this.idle - 5) / 2);
+    this.turn = damp(this.turn, this.goal, 7, dt);
+    this.lift = damp(this.lift, this.liftGoal, 7, dt);
+    const fw = free.x1 - free.x0, fh = free.y1 - free.y0;
+    // A narrow picture needs a wide lens, or the camera would stand behind the barrier.
+    const fov = this.portrait ? 64 : 38;
+    const tall = Math.tan((fov * Math.PI) / 360);
+    const far = clamp(Math.max(2.3 / (tall * cam.aspect * fw), 1.15 / (tall * fh)) + 1.1, 4.6, 9);
+    const up = this.lift + (this.portrait ? 0.12 : 0);
+    const flat = Math.cos(up) * far;
+    cam.position.set(d + Math.sin(this.turn) * flat, 0.62 + Math.sin(up) * far, Math.cos(this.turn) * flat);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(d, 0.55, 0);
+    this.fov = 0;
+    cam.fov = fov;
+    // Slides the picture so that the car stands in the middle of the free part.
+    cam.setViewOffset(cam.aspect, 1, (0.5 - (free.x0 + free.x1) / 2) * cam.aspect, 0.5 - (free.y0 + free.y1) / 2, cam.aspect, 1);
+  }
+
   update(p: Player, alpha: number, dt: number, onMenu: boolean): void {
     const C = TUNING.camera;
     this.t += dt;
     const d = lerp(p.prevD, p.d, alpha);
+    if (onMenu && this.showroom) {
+      this.garageShot(d, dt);
+      return;
+    }
+    if (this.cam.view?.enabled) this.cam.clearViewOffset();
     if (onMenu) {
       this.menuShot(d, dt);
       return;

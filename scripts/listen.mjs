@@ -1,13 +1,14 @@
-// Records a drive without speakers and measures the mix. Usage: node scripts/listen.mjs [seconds] [song|alone]
+// Records a drive without speakers and measures the mix. Usage: node scripts/listen.mjs [seconds] [song|alone|engine] [coupe|drift|track|hyper]
 // song climbs to OVERDRIVE and crashes. alone is the same with the engine and the road turned off.
 // Writes .shots/drive.wav to listen to, and .shots/drive.png: loudness on top, spectrogram below.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { play } from './lib.mjs';
 
-const T = Number(process.argv[2] ?? 32), mode = process.argv[3] ?? '';
-const file = mode ? `drive-${mode}` : 'drive';
+const T = Number(process.argv[2] ?? 32), mode = process.argv[3] ?? '', car = process.argv[4] ?? 'coupe';
+const file = ['drive', mode, process.argv[4]].filter(Boolean).join('-');
 await play({ width: 1400, height: 560, limit: 170 }, async (page) => {
-const out = await page.evaluate(async ([T, mode]) => {
+const out = await page.evaluate(async ([T, mode, car]) => {
+  const ENGINE = { coupe: 'v8', drift: 'six', track: 'four', hyper: 'twelve' };
   const g = window.__NIGHTLINE__, E = g.engine;
   const { Sound } = await import('/src/audio/Sound.ts');
   E.tick = () => {};
@@ -17,6 +18,12 @@ const out = await page.evaluate(async ([T, mode]) => {
   if (mode === 'alone') Object.assign(settings, { engineVolume: 0, effectsVolume: 0 });
   if (mode === 'engine') settings.musicVolume = 0;
   const snd = new Sound(settings, (e) => errs.push(String(e?.stack ?? e)), () => ctx);
+  // Without a worker, so the recordings are there before the first moment is drawn.
+  const { Worker } = window;
+  window.Worker = class { constructor() { throw new Error('off'); } };
+  g.car(car);
+  snd.prepare(ENGINE[car]);
+  window.Worker = Worker;
   while (!snd.build(50));
   snd.wire(E.bus);
   snd.unlock();
@@ -96,7 +103,7 @@ const out = await page.evaluate(async ([T, mode]) => {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return { peak, bad, clip, loud, errs: errs.slice(0, 3), log, cost: cost / steps, wav: btoa(bin) };
-}, [T, mode]);
+}, [T, mode, car]);
 mkdirSync('.shots', { recursive: true });
 await page.screenshot({ path: `.shots/${file}.png` });
 const data = Buffer.from(out.wav, 'base64'), head = Buffer.alloc(44);

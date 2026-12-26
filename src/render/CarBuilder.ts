@@ -69,6 +69,8 @@ export interface BodySpec {
   flare: number;
   /** Outward step at the shoulder line. */
   crease: number;
+  /** How far the bonnet may sink between the wings. */
+  dip?: number;
 }
 
 /** How far the nose and tail bulge out in the middle. */
@@ -197,7 +199,7 @@ export class CarBuilder {
       const z = (t - 0.5) * L;
       const hw = halfW(t);
       const ys = curve(s.belt, t);
-      const yc = Math.max(curve(s.deck, t), ys - 0.02);
+      const yc = Math.max(curve(s.deck, t), ys - (s.dip ?? 0.02));
       const yb = Math.min(sill(t), ys - 0.07);
       const out: P3[] = [];
       for (const q of sideQ) {
@@ -545,6 +547,19 @@ export class CarBuilder {
     return this;
   }
 
+  /** A wing across the car. tilt is how much the back edge stands above the front, bow how far the tips hang. */
+  blade(o: { y: number; z: number; w: number; chord: number; h: number; tilt: number; bow?: number; color: string; part: number }): this {
+    const line = (i: number, thick: number): P3[] =>
+      Array.from({ length: 8 }, (_, j): P3 => {
+        const u = (i / 10) * 2 - 1, k = j / 7;
+        return [(u * o.w) / 2, o.y + o.tilt * (k - 0.5) - (o.bow ?? 0) * u * u + thick * Math.sin(Math.PI * k ** 0.7), o.z + (k - 0.5) * o.chord];
+      });
+    const rows = (thick: number): P3[][] => Array.from({ length: 11 }, (_, i) => line(i, thick));
+    this.facing(rows(o.h), [0, 1, 0], o.color, o.part);
+    this.facing(rows(-o.h * 0.35), [0, -1, 0], o.color, o.part);
+    return this;
+  }
+
   /** A smooth rounded pod with a flat back: door mirrors. */
   pod(x: number, y: number, z: number, w: number, h: number, l: number, color: string, part: number, back: string, backPart: number): this {
     const k = this.detail > 0.9 ? 16 : 10;
@@ -569,12 +584,18 @@ export class CarBuilder {
     const ring = (z: number): P3[] => Array.from({ length: k + 1 }, (_, i): P3 => [x + Math.cos((i / k) * 6.28318) * r, y + Math.sin((i / k) * 6.28318) * r, z]);
     const a = ring(z0), b = ring(z1);
     this.shell([b, a], color, part, false);
-    if (end) for (let i = 0; i < k; i++) this.face([x, y, z1], b[i]!, b[i + 1]!, [x, y, z1], end, PART.TRIM);
+    if (!end) return this;
+    // A bright lip around a dark hole.
+    const hole = b.map((p): P3 => [x + (p[0] - x) * 0.8, y + (p[1] - y) * 0.8, z1]);
+    for (let i = 0; i < k; i++) {
+      this.face(b[i]!, b[i + 1]!, hole[i + 1]!, hole[i]!, color, part);
+      this.face([x, y, z1], hole[i]!, hole[i + 1]!, [x, y, z1], end, PART.TRIM);
+    }
     return this;
   }
 
   /** Lathed tyre with a sidewall, a dished rim, spokes, disc and caliper. The axle runs along x. */
-  wheel(x: number, y: number, z: number, r: number, w: number, opt: { side: number; spokes?: number; blur?: boolean; rim?: string; rimSize?: number }): this {
+  wheel(x: number, y: number, z: number, r: number, w: number, opt: { side: number; spokes?: number; twin?: boolean; blur?: boolean; rim?: string; rimSize?: number }): this {
     const { side } = opt;
     const seg = this.detail > 0.9 ? 30 : this.detail > 0.5 ? 18 : 9;
     const rr = r * (opt.rimSize ?? 0.71);
@@ -600,12 +621,13 @@ export class CarBuilder {
     }
     lathe([[rr * 0.66, hw * 0.16], [rr * 0.24, hw * 0.16]], '#6b7076', PART.ALLOY);
     const n = opt.spokes ?? 5;
+    const wide = n < 5 ? 1.8 : 1;
     for (let i = 0; i < n; i++) {
-      for (const twin of [-0.13, 0.13]) {
+      for (const twin of opt.twin === false ? [0] : [-0.13, 0.13]) {
         const a = (i / n) * 6.28318;
         const ca = Math.cos(a), sa = Math.sin(a);
         const at = (rad: number, off: number, X: number): P3 => [x + side * X, y + ca * rad - sa * off, z + sa * rad + ca * off];
-        const o0 = twin * rr * 0.5, o1 = twin * rr * 1.5, t0 = rr * 0.07, t1 = rr * 0.055;
+        const o0 = twin * rr * 0.5, o1 = twin * rr * 1.5, t0 = rr * 0.07 * wide, t1 = rr * 0.055 * wide;
         const f: P3[] = [at(rr * 0.16, o0 - t0, hw * 0.74), at(rr * 0.16, o0 + t0, hw * 0.74), at(rr * 0.93, o1 + t1, hw * 0.86), at(rr * 0.93, o1 - t1, hw * 0.86)];
         const back = f.map((p): P3 => [p[0] - side * 0.045, p[1], p[2]]);
         const F = (p: P3, q: P3, s: P3, t: P3): void => (side > 0 ? this.face(t, s, q, p, rim, PART.ALLOY) : this.face(p, q, s, t, rim, PART.ALLOY));

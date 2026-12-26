@@ -58,6 +58,7 @@ export const world = {
   uChop: { value: 0 },
   /** Light of the nitro flames on the road behind the car. */
   uJet: { value: 0 },
+  uJetCol: { value: new Color(0.1, 0.36, 1) },
   /** Lamps, signs and windows, times this. They beat with the music in OVERDRIVE. */
   uPulse: { value: 1 },
   uAtlas: { value: null as Texture | null },

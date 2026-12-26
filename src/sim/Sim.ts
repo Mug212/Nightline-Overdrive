@@ -1,5 +1,6 @@
 import { laneCentre } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
+import { CARS, type CarId } from '../config/vehicles';
 import { clamp } from '../core/math';
 import { Rng } from '../core/Rng';
 import { STEP } from '../core/FixedStep';
@@ -17,6 +18,9 @@ export interface SimOptions {
   startAt?: number;
   /** Menu scene: the car waits beside the road and only traffic moves. */
   parked?: boolean;
+  /** Garage: the road is closed and the car stands in the middle of it. */
+  showroom?: boolean;
+  car?: CarId;
   /** Weather: 1 is dry. */
   grip?: number;
   /** Weather: 0 calm to 1 storm. */
@@ -40,6 +44,7 @@ export class Sim {
   driveSide: 1 | -1 = 1;
   oncoming = false;
   parked = false;
+  private closed = false;
   private fixedDifficulty = -1;
 
   constructor(public sink: SimSink = NULL_SINK) {
@@ -54,13 +59,16 @@ export class Sim {
     this.difficulty = this.fixedDifficulty >= 0 ? this.fixedDifficulty : TUNING.traffic.startDifficulty;
     this.traffic.reset();
     this.scoring.reset();
+    if (opts.car) this.player.car = CARS[opts.car];
     const startLane = this.driveSide === 1 ? 2 : 1;
     this.player.reset(opts.startAt ?? 0, laneCentre(startLane), opts.startKmh ?? TUNING.speed.openingKmh);
     if (opts.grip !== undefined) this.player.grip = opts.grip;
     if (opts.wind !== undefined) this.player.wind = opts.wind;
     this.oncoming = false;
     this.parked = this.traffic.parked = opts.parked ?? false;
-    if (this.parked) this.player.park(PARKED_D, PARKED_YAW);
+    this.closed = opts.showroom ?? false;
+    if (this.closed) this.player.park(0, 0);
+    else if (this.parked) this.player.park(PARKED_D, PARKED_YAW);
   }
 
   step(input: DriveInput): void {
@@ -77,6 +85,7 @@ export class Sim {
       c.prevD = c.d;
     }
 
+    if (this.closed) return;
     if (this.parked) {
       this.traffic.step(STEP, this.time, p, this.driveSide, this.difficulty);
       return;
@@ -122,7 +131,7 @@ export class Sim {
       if (room > D.near && room < D.far) tucked = true;
     }
     p.draft = clamp(p.draft + (tucked ? STEP : -2 * STEP) / D.build, 0, 1);
-    if (p.draft > 0.5 && !p.nitroOn) p.addNitro(TUNING.nitro.draft * p.draft * STEP);
+    if (p.draft > 0.5 && !p.nitroOn) p.addNitro(TUNING.nitro.draft * p.car.stats.draft * p.draft * STEP);
   }
 
   private nearMiss(c: Vehicle): void {

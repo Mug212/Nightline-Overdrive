@@ -1,7 +1,9 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { VEHICLES } from '../../src/config/vehicles';
-import { distantGeometry, heroGeometry, heroWheel, trafficGeometry } from '../../src/render/carGeometry';
+import { PLATE_FIRST, RIMS } from '../../src/config/style';
+import { CAR_IDS, CARS, VEHICLES } from '../../src/config/vehicles';
+import { distantGeometry, LETTERS, trafficGeometry } from '../../src/render/carGeometry';
+import { heroGeometry, heroWheel } from '../../src/render/heroes';
 import { World } from '../../src/render/World';
 
 const count = (g: BufferGeometry): number => (g.index ? g.index.count : g.attributes.position!.count) / 3;
@@ -60,11 +62,26 @@ describe('generated shapes', () => {
     }
   });
 
-  it('has a sound player car', () => {
-    const g = heroGeometry();
-    sound('hero', g);
+  it.each(CAR_IDS)('has a sound player car: %s', (id) => {
+    const car = CARS[id], g = heroGeometry(id, PLATE_FIRST);
+    sound(id, g);
+    if (process.env.SIZES) console.info(id, Math.round(count(g)));
     expect(count(g)).toBeLessThan(16000);
-    for (const side of [-1, 1]) for (const blur of [false, true]) sound('wheel', heroWheel(side, blur));
+    expect(volume(g)).toBeGreaterThan(1);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    // What you see must match what you hit.
+    expect(max.z - min.z).toBeGreaterThan(car.halfL * 2 - 0.15);
+    expect(max.z - min.z).toBeLessThan(car.halfL * 2 + 0.32);
+    expect(max.y).toBeLessThan(car.height + 0.25);
+    expect(min.y).toBeGreaterThan(0.03);
+    for (const rim of RIMS) for (const side of [-1, 1]) for (const blur of [false, true]) sound(rim.id, heroWheel(id, side, blur, rim));
+  });
+
+  it('can write every letter and digit on a plate', () => {
+    expect([...LETTERS].sort().join('')).toBe('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    const bare = count(heroGeometry('coupe', ' '));
+    expect(count(heroGeometry('coupe', 'QWERTYU'))).toBeGreaterThan(bare + 40);
   });
 
   it('has a sound roadside', () => {

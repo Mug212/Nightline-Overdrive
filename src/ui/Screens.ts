@@ -1,4 +1,7 @@
 import type { RunSummary } from '../core/events';
+import type { Garage } from '../services/Garage';
+import type { Pay } from '../sim/economy';
+import { carName, type GarageActions, GaragePanel, price } from './GaragePanel';
 import { errorLog } from '../safety/ErrorLog';
 import type { QualitySetting, SafeStorage, Settings, TouchScheme, ViewSetting } from '../safety/SafeStorage';
 import { fmt, t, type TextKey } from './i18n';
@@ -15,9 +18,12 @@ export interface ScreenActions extends PlaceActions {
   calibrateTilt(): void;
   /** Any button was pressed. */
   tapped(): void;
+  /** Ends the results, if they are up, so that the garage can open. */
+  toGarage(): void;
+  garage: GarageActions;
 }
 
-type ScreenName = 'menu' | 'pause' | 'results' | 'settings' | 'weather' | 'lost';
+type ScreenName = 'menu' | 'pause' | 'results' | 'settings' | 'weather' | 'garage' | 'lost';
 
 const COUNT_UP_MS = 700;
 /** Ignore taps that were really the last brake or steer input before the crash. */
@@ -32,15 +38,18 @@ export class Screens {
   private countRaf = 0;
   private returnTo: ScreenName = 'menu';
   private weather: WeatherPanel;
+  private garage: GaragePanel;
   /** Pictures a second at a quality that is too much for this device, or 0 when all is well. */
   private slowFps = 0;
 
   constructor(
     private root: HTMLElement,
     private store: SafeStorage,
+    private bay: Garage,
     private act: ScreenActions,
   ) {
     this.weather = new WeatherPanel(act);
+    this.garage = new GaragePanel(bay, act.garage);
     this.els = {
       menu: this.add(
         'menu',
@@ -48,6 +57,7 @@ export class Screens {
          <h1 class="title">NIGHTLINE<br><i>//</i> OVERDRIVE</h1>
          <div class="best"></div>
          <div class="row"><button class="primary" data-a="play">${icon('play')}${t('play')}</button>
+         <button class="toGarage" data-a="garage"></button>
          <button class="square" data-a="settings" aria-label="${t('settings')}">${icon('settings')}</button></div>
          <p class="hint"></p>`,
       ),
@@ -65,15 +75,19 @@ export class Screens {
          <div><dt>${t('topSpeed')}</dt><dd data-r="top"></dd></div>
          <div><dt>${t('nearMisses')}</dt><dd data-r="near"></dd></div>
          <div><dt>${t('bestCombo')}</dt><dd data-r="combo"></dd></div></dl>
+         <div class="pay"><b></b><small></small></div>
+         <div class="goal"><span></span><i><b></b></i></div>
          <div class="stack"><button class="primary" data-a="play">${t('driveAgain')}</button>
-         <button data-a="menu">${icon('home')}${t('menu')}</button></div></div>`,
+         <div class="two"><button data-a="garage">${icon('garage')}${t('garage')}</button><button data-a="menu">${icon('home')}${t('menu')}</button></div></div></div>`,
       ),
       settings: this.add('center', this.settingsHtml()),
       weather: this.add('center clearView', this.weather.html),
+      garage: this.add('garage', this.garage.html),
       lost: this.add('center', `<div class="card lost" role="alert">${t('graphicsPaused')}</div>`),
     };
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.weather.attach(this.els.weather, this.els.menu.querySelector('.chip')!);
+    this.garage.attach(this.els.garage);
     this.els.settings.addEventListener('change', (e) => void this.onSetting(e.target as HTMLInputElement));
     // Sliders are heard while they move, and saved when they are let go.
     this.els.settings.addEventListener('input', (e) => (e.target as HTMLInputElement).type === 'range' && this.slide(e.target as HTMLInputElement));
@@ -116,18 +130,20 @@ export class Screens {
       ${typeof navigator.vibrate === 'function' ? check('haptics', 'haptics') : ''}
       </div></div>
       <p class="msg" role="status"></p>
-      <p class="fine">${t('credits', { weather: link('https://open-meteo.com/', 'Open-Meteo.com'), lookup: link('https://www.bigdatacloud.com/', 'BigDataCloud') })}</p>
+      <p class="fine">${t('dataCredits', { weather: link('https://open-meteo.com/', 'Open-Meteo.com'), lookup: link('https://www.bigdatacloud.com/', 'BigDataCloud') })}</p>
       <div class="foot"><button data-a="log">${t('copyLog')}</button><button data-a="close">${t('close')}</button></div></div>`;
   }
 
   /** Shows one screen, or none while driving. */
   show(name: ScreenName | null): void {
+    if (name !== 'garage') this.garage.leave();
     for (const k in this.els) this.els[k as ScreenName].hidden = k !== name;
     cancelAnimationFrame(this.countRaf);
     this.shownAt = performance.now();
     if (name === 'menu') this.refreshMenu();
     if (name === 'settings') this.refreshSettings();
     if (name === 'weather') this.weather.reset();
+    if (name === 'garage') this.garage.enter();
     if (name) this.els[name].querySelector<HTMLElement>('.primary, [data-a="close"]')?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur?.();
   }
@@ -139,7 +155,7 @@ export class Screens {
 
   /** A panel with its own controls is open, so keys and pads must not start or resume a run. */
   get panel(): boolean {
-    return this.current === 'settings' || this.current === 'weather';
+    return this.current === 'settings' || this.current === 'weather' || this.current === 'garage';
   }
 
   /** Closes an open panel. Returns true when it did something. */
@@ -157,7 +173,7 @@ export class Screens {
     this.els.lost.firstElementChild!.textContent = t(stuck ? 'graphicsStuck' : 'graphicsPaused');
   }
 
-  results(r: RunSummary, previousBest: number): void {
+  results(r: RunSummary, previousBest: number, pay: Pay): void {
     const el = this.els.results;
     const set = (k: string, v: string): void => void (el.querySelector(`[data-r="${k}"]`)!.textContent = v);
     set('distance', `${(r.distance / 1000).toFixed(2)} ${t('km')}`);
@@ -168,18 +184,43 @@ export class Screens {
     const isBest = r.score > previousBest;
     note.classList.toggle('best', isBest);
     note.textContent = isBest ? t('newBest') : r.score >= previousBest ? t('sameBest') : t('toBest', { n: fmt(previousBest - r.score) });
+    this.earned(pay);
     this.show('results');
     const big = el.querySelector('.big')!;
+    const sum = el.querySelector('.pay b')!;
     const t0 = performance.now();
     const tick = (now: number): void => {
       const k = Math.min(1, Math.max(0, (now - t0) / COUNT_UP_MS));
-      big.textContent = fmt(r.score * (1 - Math.pow(1 - k, 3)));
+      const up = 1 - Math.pow(1 - k, 3);
+      big.textContent = fmt(r.score * up);
+      sum.innerHTML = `+${price(pay.total * up)}`;
       if (k < 1) this.countRaf = requestAnimationFrame(tick);
     };
     tick(t0);
   }
 
+  /** What the run paid, for what, and how far it is to the next car. */
+  private earned(pay: Pay): void {
+    const el = this.els.results;
+    const parts: [n: number, text: TextKey][] = [[pay.distance, 'earnedDistance'], [pay.near, 'earnedNear'], [pay.insane, 'earnedInsane'], [pay.overdrive, 'earnedOver']];
+    el.querySelector('.pay small')!.textContent = parts.filter(([n]) => n > 0).map(([n, k]) => t(k, { n: fmt(n) })).join(', ');
+    const goal = this.bay.goal(), box = el.querySelector<HTMLElement>('.goal')!;
+    box.hidden = !goal;
+    if (!goal) return;
+    const ready = goal.missing === 0;
+    box.classList.toggle('ready', ready);
+    box.querySelector('span')!.innerHTML = ready
+      ? t('canBuy', { name: carName(goal.car) })
+      : `${carName(goal.car)} <em>${t('goal', { have: fmt(goal.price - goal.missing), price: fmt(goal.price) })}</em>`;
+    box.querySelector<HTMLElement>('i b')!.style.transform = `scaleX(${(1 - goal.missing / goal.price).toFixed(4)})`;
+  }
+
   private refreshMenu(): void {
+    const go = this.els.menu.querySelector('.toGarage')!, ready = this.bay.goal()?.missing === 0;
+    go.innerHTML = `${icon('garage')}<span>${t('garage')}${price(this.bay.own.credits)}</span>`;
+    go.classList.toggle('ready', ready);
+    if (ready) go.setAttribute('aria-description', t('canBuy', { name: carName(this.bay.goal()!.car) }));
+    else go.removeAttribute('aria-description');
     const best = this.els.menu.querySelector('.best')!;
     best.innerHTML = this.store.data.best > 0 ? `${t('best')} <b>${fmt(this.store.data.best)}</b>` : '';
     const coarse = matchMedia('(pointer: coarse)').matches;
@@ -214,10 +255,18 @@ export class Screens {
     if (a) this.act.tapped();
     if (a === 'play') {
       // The results button accepts a click at once from keyboard focus, but not from a stray tap.
-      if (this.current !== 'results' || e.detail === 0 || this.tapReady) this.act.play();
+      if (this.current !== 'results' || e.detail === 0 || this.tapReady) {
+        // The road has to be open again before the run is set up.
+        this.garage.leave();
+        this.act.play();
+      }
     } else if (a === 'resume') this.act.resume();
     else if (a === 'menu') this.act.menu();
-    else if (a === 'settings' || a === 'weather') {
+    else if (a === 'garage') {
+      this.act.toGarage();
+      this.returnTo = 'menu';
+      this.show(a);
+    } else if (a === 'settings' || a === 'weather') {
       this.returnTo = this.current === 'pause' ? 'pause' : 'menu';
       this.show(a);
     } else if (a === 'close') this.back();
