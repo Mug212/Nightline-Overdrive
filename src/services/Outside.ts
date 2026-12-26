@@ -91,7 +91,7 @@ export class Outside {
   }
 
   region(): Region {
-    return regionFor(this.sync.place.country);
+    return this.land() === 'himalaya' ? 'hills' : regionFor(this.sync.place.country);
   }
 
   side(setting: SideSetting): 1 | -1 {

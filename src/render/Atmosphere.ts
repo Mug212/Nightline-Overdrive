@@ -7,7 +7,7 @@ const rgb = (hex: string): Color => new Color(hex);
 const mix3 = (out: Color, a: Color, b: Color, t: number): Color => out.copy(a).lerp(b, clamp(t, 0, 1));
 
 const SKY = {
-  day: { top: rgb('#1f5fb8'), low: rgb('#a9cbe6'), sun: rgb('#fff2dd') },
+  day: { top: rgb('#3564a0'), low: rgb('#b2cbdd'), sun: rgb('#fff2dd') },
   gold: { top: rgb('#2b4a82'), low: rgb('#f39a5c'), sun: rgb('#ff9a4a') },
   dusk: { top: rgb('#101c3d'), low: rgb('#6a4a5c'), sun: rgb('#c04a3a') },
   night: { top: rgb('#02050c'), low: rgb('#0c1729'), sun: rgb('#8fb0e6') },

@@ -8,8 +8,11 @@ mkdirSync('.shots', { recursive: true });
 /** w weather, at road position, v view, e fixed eye [x, y, z, look x, y, z, fov], k vehicle to show, steps, side */
 const day = ['clear', 38], gold = ['clear', 4, 0.15], rain = ['rain', -40], night = ['clear', -30];
 const IND = ['mini', 'zip', 'premium', 'cross', 'midsuv', 'ladder', 'taxi', 'auto', 'tempo', 'truck', 'tipper', 'citybus'];
-const size = (k) => ({ truck: 1.65, tipper: 1.45, citybus: 1.7 })[k] ?? (k === 'auto' ? 0.8 : 1);
+const size = (k) => ({ truck: 1.65, sacks: 1.75, tipper: 1.45, citybus: 1.7 })[k] ?? (k === 'auto' ? 0.8 : 1);
+const NEW = ['classic', 'maxi', 'trail', 'pickup', 'jeep', 'sacks'];
 const SETS = {
+  newfront: NEW.map((k) => ({ w: day, at: 1500, k, r: 'hills', e: [-3.5, 1.3, -5.2, 0, 0.75, 0, 42], far: size(k) })),
+  newback: NEW.map((k) => ({ w: day, at: 1500, k, r: 'hills', e: [3.3, 1.4, 5.4, 0, 0.75, 0, 42], far: size(k) })),
   india: IND.map((k) => ({ w: day, at: 1500, k, r: 'india', e: [-3.5, 1.3, -5.2, 0, 0.75, 0, 42], far: size(k) })),
   indiaback: IND.map((k) => ({ w: day, at: 1500, k, r: 'india', e: [3.3, 1.4, 5.4, 0, 0.75, 0, 42], far: size(k) })),
   indiaside: IND.map((k) => ({ w: ['cloudy', 30], at: 1500, k, r: 'india', e: [-6, 1.0, 0.3, 0, 0.75, 0, 44], far: size(k) })),

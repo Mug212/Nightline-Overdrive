@@ -29,8 +29,8 @@ const play = (seed: number, difficulty: number, side: 1 | -1): { car: string; cr
   // Every car gets a share of the roads, a third of them the coupe.
   const n = Math.floor(seed / 7919 / SHARDS), others = CAR_IDS.filter((id) => id !== 'coupe');
   const car = n % 3 ? others[(n - Math.ceil(n / 3)) % others.length]! : 'coupe';
-  // Half of the roads carry the traffic of India: rickshaws, taxis, trucks and tippers.
-  const region = Math.floor(seed / 7919 / SHARDS) % 4 < 2 ? 'india' : 'world';
+  // A third of the roads each carry the traffic of the world, of India and of its mountains. The shift keeps cars and roads mixed.
+  const region = (['india', 'world', 'hills'] as const)[(n + Math.floor(n / 3)) % 3]!;
   sim.reset(seed, { region, car, driveSide: side, fixedDifficulty: difficulty, grip: [1, 0.88, 0.78][weather]!, wind: weather / 2 });
   bot.reset(sim);
   let kmh = 0;

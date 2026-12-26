@@ -151,9 +151,11 @@ export const lamps = (g: GeoBuilder): void => {
     const side = i % 2 === 0 ? 1 : -1;
     const x = side * (BARRIER_D + 0.85);
     g.as(FAC.METAL);
-    g.taper(z, 0.24, 0.14, 0, 0, LAMP_Y - 0.4, 0.24, 0.14, STEEL, x);
-    g.bar([x, LAMP_Y - 0.5, z], [x - side * 1.0, LAMP_Y + 0.12, z], 0.055, STEEL);
-    g.bar([x - side * 1.0, LAMP_Y + 0.12, z], [side * (LAMP_X + 0.2), LAMP_Y + 0.2, z], 0.05, STEEL);
+    // In the mountains a thin galvanised pole has to do.
+    const steel = HILLS ? '#9aa1a6' : STEEL, k = HILLS ? 0.7 : 1;
+    g.taper(z, 0.24 * k, 0.14 * k, 0, 0, LAMP_Y - 0.4, 0.24 * k, 0.14 * k, steel, x);
+    g.bar([x, LAMP_Y - 0.5, z], [x - side * 1.0, LAMP_Y + 0.12, z], 0.055 * k, steel);
+    g.bar([x - side * 1.0, LAMP_Y + 0.12, z], [side * (LAMP_X + 0.2), LAMP_Y + 0.2, z], 0.05 * k, steel);
     g.box(side * LAMP_X, LAMP_Y + 0.2, z, 0.95, 0.12, 0.36, '#3a4048');
     // The lens hangs just below the housing, so it is seen from the road.
     g.as(FAC.LAMP, 13);

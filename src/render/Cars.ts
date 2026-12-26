@@ -28,7 +28,7 @@ const PAINTS: Rgb[] = [
 type Rgb = [number, number, number];
 /** More white than anything else, as in any Indian car park. */
 const INDIA: Rgb[] = [[0.80, 0.81, 0.80], [0.84, 0.85, 0.84], [0.56, 0.58, 0.60], [0.15, 0.16, 0.18], [0.40, 0.022, 0.018], [0.035, 0.08, 0.26], [0.16, 0.085, 0.045], [0.035, 0.038, 0.042]];
-const WHITE: Rgb = [0.78, 0.78, 0.75], ORANGE: Rgb = [0.60, 0.15, 0.015], YELLOW: Rgb = [0.66, 0.38, 0.02], RED: Rgb = [0.42, 0.02, 0.015], BLUE: Rgb = [0.03, 0.12, 0.40], GREEN: Rgb = [0.02, 0.17, 0.06], SOOT: Rgb = [0.014, 0.015, 0.018];
+const WHITE: Rgb = [0.78, 0.78, 0.75], ORANGE: Rgb = [0.60, 0.15, 0.015], YELLOW: Rgb = [0.66, 0.38, 0.02], RED: Rgb = [0.42, 0.02, 0.015], BLUE: Rgb = [0.03, 0.12, 0.40], GREEN: Rgb = [0.02, 0.17, 0.06], SOOT: Rgb = [0.014, 0.015, 0.018], OLIVE: Rgb = [0.062, 0.078, 0.034];
 const POLICE: Rgb = [0.03, 0.035, 0.05];
 /** Those that work for a living wear colours of their own. */
 const LIVERY: Partial<Record<VehicleKind, Rgb[]>> = {
@@ -38,17 +38,25 @@ const LIVERY: Partial<Record<VehicleKind, Rgb[]>> = {
   truck: [ORANGE, BLUE, RED, YELLOW, GREEN, ORANGE, WHITE, YELLOW],
   tipper: [YELLOW, WHITE, ORANGE, YELLOW, WHITE, BLUE, YELLOW, ORANGE],
   citybus: [RED, BLUE, RED, GREEN, RED, RED, BLUE, GREEN],
+  classic: [WHITE, SOOT, WHITE, [0.09, 0.22, 0.24], YELLOW, WHITE, [0.55, 0.49, 0.36], SOOT],
+  maxi: [WHITE, WHITE, [0.56, 0.58, 0.60], WHITE, [0.40, 0.36, 0.28], WHITE, SOOT, WHITE],
+  trail: [RED, SOOT, WHITE, [0.055, 0.075, 0.05], RED, [0.14, 0.15, 0.17], [0.50, 0.40, 0.24], SOOT],
+  pickup: [WHITE, WHITE, [0.56, 0.58, 0.60], RED, WHITE, BLUE, [0.40, 0.36, 0.28], WHITE],
+  jeep: [OLIVE, OLIVE, RED, OLIVE, SOOT, OLIVE, WHITE, OLIVE],
+  sacks: [ORANGE, RED, ORANGE, YELLOW, BLUE, ORANGE, GREEN, WHITE],
 };
 /** What each type is painted with, for the eight paints a vehicle can draw. */
 const TINTS: Record<Region, readonly Rgb[][]> = {
   world: VEHICLES.map((v) => LIVERY[v.kind] ?? PAINTS),
   india: VEHICLES.map((v) => LIVERY[v.kind] ?? INDIA),
+  hills: VEHICLES.map((v) => LIVERY[v.kind] ?? INDIA),
 };
 /** Height of the rear and front lamps, so halos sit on them. */
 const LAMPS: Record<VehicleKind, [rear: number, front: number]> = {
   hatch: [0.92, 0.76], sedan: [0.86, 0.69], suv: [1.05, 0.88], van: [1.24, 0.9], semi: [0.86, 0.84], bus: [1.3, 0.77], police: [0.86, 0.69],
   mini: [0.82, 0.715], zip: [0.89, 0.7], premium: [0.82, 0.66], cross: [0.98, 0.86], midsuv: [0.99, 0.67], ladder: [1.3, 0.885], taxi: [0.78, 0.68],
   auto: [0.79, 0.755], tempo: [0.6, 0.81], truck: [0.76, 1.1], tipper: [0.86, 0.82], citybus: [1.13, 0.92],
+  classic: [0.74, 0.76], maxi: [0.98, 0.86], trail: [0.98, 0.9], pickup: [0.93, 0.86], jeep: [0.72, 0.82], sacks: [0.76, 1.1],
 };
 const LAMP_AT = VEHICLES.map((v) => LAMPS[v.kind]);
 const indexOf = (kind: VehicleKind): number => VEHICLES.findIndex((v) => v.kind === kind);
@@ -56,6 +64,7 @@ const indexOf = (kind: VehicleKind): number => VEHICLES.findIndex((v) => v.kind 
 const AT_KERB: Record<Region, number[]> = {
   world: (['hatch', 'sedan', 'suv', 'van'] as const).map(indexOf),
   india: (['zip', 'midsuv', 'auto', 'mini'] as const).map(indexOf),
+  hills: (['maxi', 'zip', 'trail', 'mini'] as const).map(indexOf),
 };
 /** What stands at the kerb: the dull colours people really buy, and never the red of the player's car. */
 const PARKED = [0, 0, 0, 1, 1, 1, 2, 2, 5, 5, 5, 3, 3, 6, 7, 0];

@@ -4,7 +4,7 @@ import { CarBuilder, KERB, PART, type BodySpec } from './CarBuilder';
 
 /** The vehicles of Indian roads. True sizes and the shapes one knows, with names and badges that are nobody's. */
 
-export type Passenger = 'mini' | 'zip' | 'premium' | 'cross' | 'midsuv' | 'ladder' | 'taxi';
+export type Passenger = 'mini' | 'zip' | 'premium' | 'cross' | 'midsuv' | 'ladder' | 'taxi' | 'classic' | 'maxi' | 'trail' | 'pickup';
 type Shape = Omit<BodySpec, 'L' | 'W'>;
 
 const YELLOW = '#e2a400', CREAM = '#e6dcc0', DARK = '#08090b', PLASTIC = '#191b1e', SILVER = '#a9afb5';
@@ -65,6 +65,38 @@ export const SHAPES: Record<Passenger, Shape> = {
     belt: [[0, 0.68], [0.02, 0.76], [0.1, 0.84], [0.3, 0.88], [0.7, 0.92], [0.95, 0.91], [1, 0.84]],
     plan: [[0, 0.82], [0.015, 0.9], [0.06, 0.95], [0.2, 0.99], [0.5, 1], [0.8, 0.98], [0.96, 0.93], [1, 0.87]],
     roof: [[0.285, 0.92], [0.325, 1.05], [0.39, 1.31], [0.44, 1.43], [0.52, 1.48], [0.68, 1.47], [0.745, 1.4], [0.81, 1.15], [0.845, 0.97]],
+  },
+  // Round everywhere: swollen wings, a domed roof, a boot like a loaf. Grandfather had one.
+  classic: {
+    y0: 0.2, axleF: 0.18, axleR: 0.78, wheelR: 0.325, flare: 0.055, crease: 0.03, roofW: 0.69, baseW: 0.86, dip: 0.02,
+    deck: [[0, 0.8], [0.025, 0.93], [0.08, 1.02], [0.18, 1.07], [0.29, 1.09], [0.34, 1.1], [0.72, 1.1], [0.84, 1.03], [0.93, 0.92], [0.98, 0.8], [1, 0.68]],
+    belt: [[0, 0.72], [0.025, 0.83], [0.08, 0.89], [0.2, 0.92], [0.4, 0.93], [0.7, 0.93], [0.84, 0.9], [0.94, 0.8], [1, 0.62]],
+    plan: [[0, 0.7], [0.02, 0.83], [0.06, 0.9], [0.16, 0.935], [0.4, 0.95], [0.78, 0.94], [0.91, 0.88], [0.975, 0.77], [1, 0.66]],
+    roof: [[0.3, 1.05], [0.34, 1.2], [0.4, 1.42], [0.455, 1.54], [0.53, 1.595], [0.61, 1.6], [0.69, 1.55], [0.75, 1.42], [0.8, 1.23], [0.84, 1.05]],
+  },
+  // Ten seats, a flat face and glass all the way back: the shared taxi of the hill roads.
+  maxi: {
+    y0: 0.28, axleF: 0.17, axleR: 0.77, wheelR: 0.35, flare: 0.016, crease: 0.01, roofW: 0.84, baseW: 0.97,
+    deck: [[0, 0.92], [0.015, 1.02], [0.07, 1.09], [0.2, 1.14], [0.27, 1.16], [0.95, 1.15], [1, 1.1]],
+    belt: [[0, 0.84], [0.015, 0.94], [0.07, 1.01], [0.26, 1.07], [0.7, 1.1], [0.97, 1.11], [1, 1.05]],
+    plan: [[0, 0.87], [0.012, 0.94], [0.04, 0.97], [0.15, 1], [0.86, 1], [0.97, 0.98], [1, 0.94]],
+    roof: [[0.2, 1.11], [0.235, 1.26], [0.3, 1.62], [0.345, 1.82], [0.42, 1.92], [0.55, 1.94], [0.92, 1.92], [0.965, 1.85], [0.988, 1.5], [0.998, 1.14]],
+  },
+  // The weekend climber: square wings, black arches wide enough to stand on, a hard top.
+  trail: {
+    y0: 0.36, axleF: 0.175, axleR: 0.79, wheelR: 0.405, flare: 0.0, crease: 0.004, roofW: 0.84, baseW: 0.95,
+    deck: [[0, 1.02], [0.012, 1.1], [0.06, 1.14], [0.28, 1.17], [0.34, 1.18], [0.95, 1.18], [1, 1.14]],
+    belt: [[0, 0.95], [0.012, 1.03], [0.06, 1.08], [0.3, 1.11], [0.7, 1.13], [0.97, 1.13], [1, 1.08]],
+    plan: [[0, 0.8], [0.01, 0.86], [0.04, 0.875], [0.2, 0.89], [0.34, 0.91], [0.86, 0.91], [0.97, 0.9], [1, 0.86]],
+    roof: [[0.325, 1.13], [0.345, 1.3], [0.39, 1.62], [0.42, 1.77], [0.48, 1.84], [0.6, 1.86], [0.92, 1.85], [0.965, 1.78], [0.985, 1.45], [0.995, 1.16]],
+  },
+  // Two rows of seats and a bed for whatever the shop needs today.
+  pickup: {
+    y0: 0.31, axleF: 0.17, axleR: 0.765, wheelR: 0.37, flare: 0.02, crease: 0.01, roofW: 0.76, baseW: 0.95,
+    deck: [[0, 0.95], [0.018, 1.03], [0.07, 1.09], [0.24, 1.13], [0.3, 1.14], [0.62, 1.15], [0.97, 1.15], [1, 1.1]],
+    belt: [[0, 0.87], [0.018, 0.96], [0.07, 1.01], [0.28, 1.05], [0.62, 1.09], [0.97, 1.1], [1, 1.04]],
+    plan: [[0, 0.84], [0.012, 0.92], [0.045, 0.965], [0.15, 1], [0.87, 1], [0.97, 0.98], [1, 0.95]],
+    roof: [[0.25, 1.1], [0.285, 1.25], [0.345, 1.55], [0.385, 1.71], [0.45, 1.79], [0.53, 1.8], [0.58, 1.75], [0.615, 1.5], [0.63, 1.14]],
   },
 };
 
@@ -394,11 +426,172 @@ const taxi: Finish = (g, s, text) => {
   gaps(g, Z, s, 0.93, { doors: [0.355, 0.535, 0.715], handle: 0.49, hood: 0.31 });
 };
 
+const classic: Finish = (g, s, text) => {
+  const wx = s.W / 2, Z = (t: number): number => (t - 0.5) * s.L;
+  house(g, s, { belt: 1.02, rise: 0.0, top: 1.44, scr: [0.318, 0.425], a: 0.36, b: 0.55, c: 0.725, d: 0.79, lean: 0.07, rear: null, back: [0.728, 0.812] });
+  // A round lamp in each wing, and a wide smile of bright bars.
+  g.decal('front', [[wx * 0.46, 0.5], [-wx * 0.46, 0.5], [-wx * 0.52, 0.76], [wx * 0.52, 0.76]], DARK, PART.TRIM, { nu: 10, nv: 5, round: 0.25 });
+  for (let i = 0; i < (near(g) ? 6 : 2); i++) chrome(g, nose(-wx * 0.47, wx * 0.47, 0.525 + i * 0.038, 0.543 + i * 0.038), 0.014);
+  chrome(g, nose(-0.014, 0.014, 0.76, 0.93), 0.012, 1);
+  disc(g, 'front', wx * 0.71, 0.76, 0.108, CHROME, PART.ALLOY, 0.008, 8);
+  disc(g, 'front', wx * 0.71, 0.76, 0.09, WHITE, PART.HEAD, 0.018, 7);
+  disc(g, 'front', wx * 0.7, 0.565, 0.036, WHITE, [PART.LEFT, PART.RIGHT], 0.014, 4);
+  for (const e of [-1, 1]) {
+    g.tube(0, 0.4, e * (s.L / 2 + 0.07) - 0.035, e * (s.L / 2 + 0.07) + 0.035, 0.012, CHROME, PART.ALLOY);
+    g.box(0, 0.4, e * (s.L / 2 + 0.06), s.W * 0.84, 0.11, 0.07, CHROME, PART.ALLOY, 0, 0.98);
+    if (near(g)) for (const x of [-1, 1]) g.box(x * wx * 0.44, 0.44, e * (s.L / 2 + 0.1), 0.06, 0.2, 0.05, CHROME, PART.ALLOY, 0, 0.8);
+  }
+  plate(g, 'front', 0.44, text);
+  g.pair('rear', tail(wx * 0.6, wx * 0.74, 0.62, 0.86), CHROME, PART.ALLOY, { nu: 3, nv: 5, round: 0.4, lift: 0.006 });
+  g.pair('rear', tail(wx * 0.62, wx * 0.72, 0.74, 0.845), WHITE, PART.TAIL, { nu: 2, nv: 3, round: 0.5, lift: 0.014 });
+  g.pair('rear', tail(wx * 0.62, wx * 0.72, 0.635, 0.72), WHITE, [PART.LEFT, PART.RIGHT], { nu: 2, nv: 2, round: 0.5, lift: 0.014 });
+  plate(g, 'rear', 0.6, text);
+  if (!near(g)) return;
+  g.decal('rear', tail(-0.13, 0.13, 0.76, 0.785), CHROME, PART.ALLOY, { nu: 3, nv: 1, lift: 0.02 });
+  // A bright line from lamp to lamp, hub caps come with the wheels.
+  g.pair('side', [[Z(0.06), 0.79], [Z(0.93), 0.77], [Z(0.93), 0.785], [Z(0.06), 0.808]], CHROME, PART.ALLOY, { nu: 18, nv: 1, lift: 0.012 });
+  chromeSide(g, Z, 1.015, 0.355, 0.79, 0);
+  gaps(g, Z, s, 1.02, { doors: [0.365, 0.55, 0.71], handle: 0.505, hood: 0.32 });
+};
+
+/** Bags, a trunk and a rolled carpet on the roof, under half a blue sheet. */
+const luggage = (g: CarBuilder, y: number, z0: number, z1: number, w: number): void => {
+  for (const side of [-1, 1]) g.box((side * w) / 2, y + 0.07, (z0 + z1) / 2, 0.025, 0.025, z1 - z0, '#24272b', PART.TRIM);
+  for (const z of [z0, (z0 + z1) / 2, z1]) for (const side of [-1, 1]) g.box((side * w) / 2, y + 0.02, z, 0.025, 0.1, 0.025, '#24272b', PART.TRIM);
+  const l = z1 - z0;
+  const bags: [number, number, number, number, number, string][] = [[-0.24, 0.13, 0.44, 0.26, 0.3, '#5b2a22'], [0.26, 0.13, 0.46, 0.2, 0.3, '#23344e'], [-0.26, 0.45, 0.4, 0.22, 0.24, '#7d6a45'], [0.2, 0.46, 0.52, 0.28, 0.32, '#2c5b8a'], [-0.1, 0.8, 0.86, 0.24, 0.32, '#2c5b8a']];
+  for (const [x, t, bw, h, bl, c] of bags) g.box(x, y + 0.03 + h / 2, z0 + t * l, bw, h, bl * l, c, PART.RUBBER, 0, 0.9);
+};
+
+const maxi: Finish = (g, s, text) => {
+  const wx = s.W / 2, Z = (t: number): number => (t - 0.5) * s.L;
+  house(g, s, { belt: 1.13, rise: 0.0, top: 1.79, scr: [0.215, 0.325], a: 0.262, b: 0.46, c: 0.95, d: 0.955, lean: 0.065, rear: [1.2, 1.76, 0.78, 0.73], third: [0.66, 0.94] });
+  g.decal('front', nose(-wx * 0.5, wx * 0.5, 0.74, 0.96), DARK, PART.TRIM, { nu: 10, nv: 4, round: 0.05 });
+  if (near(g)) for (let i = 0; i < 4; i++) g.decal('front', nose(-wx * 0.48, wx * 0.48, 0.765 + i * 0.05, 0.782 + i * 0.05), '#5b626a', PART.ALLOY, { nu: 8, nv: 1, lift: 0.012 });
+  badge(g, 'front', 1.0);
+  g.pair('front', nose(wx * 0.54, wx * 0.93, 0.76, 0.96), '#0b0d10', PART.LENS, { nu: 6, nv: 4, round: 0.1 });
+  g.pair('front', nose(wx * 0.58, wx * 0.79, 0.785, 0.94), WHITE, PART.HEAD, { nu: 4, nv: 4, round: 0.25, lift: 0.014 });
+  g.pair('front', nose(wx * 0.82, wx * 0.91, 0.785, 0.94), WHITE, [PART.LEFT, PART.RIGHT], { nu: 1, nv: 3, lift: 0.014 });
+  g.decal('front', nose(-wx * 0.96, wx * 0.96, 0.36, 0.64), PLASTIC, PART.TRIM, { nu: 14, nv: 4 });
+  fogs(g, wx * 0.74, 0.5, 0.045);
+  plate(g, 'front', 0.54, text, YELLOW);
+  g.pair('rear', tail(wx * 0.78, wx * 0.93, 0.72, 1.08), '#3a0605', PART.LENS, { nu: 2, nv: 6 });
+  g.pair('rear', tail(wx * 0.795, wx * 0.915, 0.95, 1.06), WHITE, PART.TAIL, { nu: 2, nv: 2, lift: 0.012 });
+  g.pair('rear', tail(wx * 0.795, wx * 0.915, 0.82, 0.92), WHITE, [PART.LEFT, PART.RIGHT], { nu: 2, nv: 2, lift: 0.012 });
+  g.decal('rear', tail(-wx * 0.95, wx * 0.95, 0.36, 0.58), PLASTIC, PART.TRIM, { nu: 12, nv: 2 });
+  plate(g, 'rear', 0.8, text, YELLOW);
+  gate(g, s, 0.62, 1.16, 1.21);
+  // Pinstripes in two colours, because a taxi is somebody's pride.
+  g.pair('side', [[Z(0.07), 0.8], [Z(0.95), 0.82], [Z(0.95), 0.85], [Z(0.07), 0.83]], '#a3201a', PART.PLATE, { nu: 14, nv: 1, lift: 0.01 });
+  g.pair('side', [[Z(0.07), 0.77], [Z(0.95), 0.79], [Z(0.95), 0.8], [Z(0.07), 0.78]], '#1f4f86', PART.PLATE, { nu: 14, nv: 1, lift: 0.01 });
+  if (!near(g)) return;
+  letters(g, 'TOURIST', 1.695, { ...SIGN, w: 0.07, h: 0.075, step: 0.105, t: 0.012, color: '#f2ead2', part: PART.PLATE });
+  luggage(g, s.roof[5]![1] - 0.01, Z(0.46), Z(0.9), wx * 1.36);
+  for (const side of [-1, 1]) g.box(side * wx * 0.98, 0.34, Z(0.46), 0.13, 0.04, s.L * 0.34, '#15171a', PART.TRIM);
+  gaps(g, Z, s, 1.13, { doors: [0.272, 0.46, 0.65], handle: 0.415, hood: 0.215 });
+};
+
+/** A spare wheel on the back door. */
+const spare = (g: CarBuilder, x: number, y: number, z: number, r: number): void => {
+  const n = near(g) ? 18 : 8;
+  g.tube(x, y, z - 0.08, z, r, '#0d0e10', PART.RUBBER);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.28318, b = ((i + 1) / n) * 6.28318, p = (t: number, k: number, d = 0): [number, number, number] => [x + Math.cos(t) * k, y + Math.sin(t) * k, z + d];
+    g.quad(p(a, r), p(b, r), p(b, r * 0.6), p(a, r * 0.6), '#0d0e10', PART.RUBBER);
+    g.quad(p(a, r * 0.6), p(b, r * 0.6), p(b, r * 0.2, -0.04), p(a, r * 0.2, -0.04), '#5a6067', PART.ALLOY);
+    g.quad([x, y, z - 0.04], p(a, r * 0.2, -0.04), p(b, r * 0.2, -0.04), [x, y, z - 0.04], '#1a1c1f', PART.TRIM);
+  }
+};
+
+const trail: Finish = (g, s, text) => {
+  const wx = s.W / 2, Z = (t: number): number => (t - 0.5) * s.L;
+  // The hard top is black: laid on first, so the windows cover it.
+  g.decal('top', [[-wx * 0.78, Z(0.97)], [wx * 0.78, Z(0.97)], [wx * 0.78, Z(0.418)], [-wx * 0.78, Z(0.418)]], PLASTIC, PART.TRIM, { nu: 14, nv: 9, lift: 0.004, clear: true });
+  g.pair('side', [[Z(0.6), 1.15], [Z(0.985), 1.15], [Z(0.965), 1.82], [Z(0.6), 1.82]], PLASTIC, PART.TRIM, { nu: 8, nv: 6, lift: 0.002 });
+  house(g, s, { belt: 1.15, rise: 0.0, top: 1.72, scr: [0.338, 0.415], a: 0.362, b: 0.61, c: 0.93, d: 0.95, lean: 0.05, rear: [1.22, 1.72, 0.74, 0.7] });
+  // Slots, round lamps, a steel bumper: nobody needs to ask what it is for.
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * wx * 0.125;
+    g.decal('front', nose(x - 0.02, x + 0.02, 0.78, 1.0), DARK, PART.TRIM, { nu: 1, nv: 4, round: 0.4, lift: 0.01 });
+  }
+  disc(g, 'front', wx * 0.63, 0.9, 0.1, '#0b0d10', PART.TRIM, 0.006, 7);
+  disc(g, 'front', wx * 0.63, 0.9, 0.082, WHITE, PART.HEAD, 0.014, 7);
+  g.box(0, 0.6, -s.L / 2 - 0.02, s.W * 0.9, 0.17, 0.12, PLASTIC, PART.TRIM, 0, 0.97);
+  g.box(0, 0.58, s.L / 2 - 0.01, s.W * 0.88, 0.15, 0.1, PLASTIC, PART.TRIM, 0, 0.97);
+  // Square black arches that stand well out from the body.
+  const out = wx - 0.13, r = s.wheelR;
+  for (const [t, ahead, behind] of [[s.axleF, -0.62, 0.66], [s.axleR, -0.62, 0.52]] as const) for (const side of [-1, 1]) {
+    const z = Z(t), x = side * (out + 0.065), zf = Math.max(-s.L / 2, z + ahead), zb = z + behind;
+    g.box(x, r + 0.53, z + 0.0, 0.17, 0.06, 0.74, PLASTIC, PART.TRIM);
+    // The two slanted ends of the arch.
+    const slant = (a: number, b: number, d: number): void => {
+      const p = (px: number, y: number, pz: number): [number, number, number] => [side * px, y, pz], i = out - 0.02, o = out + 0.15;
+      const A = [p(i, r + 0.56, a), p(o, r + 0.56, a), p(o, d, b), p(i, d, b)] as const;
+      if ((side > 0) === (b > a)) g.quad(A[0], A[3], A[2], A[1], PLASTIC, PART.TRIM);
+      else g.quad(A[0], A[1], A[2], A[3], PLASTIC, PART.TRIM);
+      const B = [p(o, r + 0.5, a), p(o, r + 0.56, a), p(o, d, b), p(o, d, b - Math.sign(b - a) * 0.09)] as const;
+      if ((side > 0) === (b > a)) g.quad(B[0], B[1], B[2], B[3], PLASTIC, PART.TRIM);
+      else g.quad(B[3], B[2], B[1], B[0], PLASTIC, PART.TRIM);
+    };
+    slant(z - 0.37, zf, r + 0.14);
+    slant(z + 0.37, zb, r + 0.06);
+    if (t === s.axleF) disc(g, 'front', side * wx * 0.9, r + 0.53, 0.022, WHITE, [PART.LEFT, PART.RIGHT], 0.02, 2);
+    g.pair('side', [[z - r - 0.05, s.y0], [z + r + 0.05, s.y0], [z + r - 0.02, r + 0.5], [z - r + 0.02, r + 0.5]], '#060708', PART.TRIM, { nu: 7, nv: 5, round: 0.3, lift: 0.004 });
+  }
+  plate(g, 'front', 0.7, text);
+  g.pair('rear', tail(wx * 0.66, wx * 0.85, 0.8, 1.12), '#3a0605', PART.LENS, { nu: 2, nv: 5, round: 0.1 });
+  g.pair('rear', tail(wx * 0.68, wx * 0.83, 0.98, 1.1), WHITE, PART.TAIL, { nu: 2, nv: 2, lift: 0.012 });
+  g.pair('rear', tail(wx * 0.68, wx * 0.83, 0.83, 0.95), WHITE, [PART.LEFT, PART.RIGHT], { nu: 2, nv: 2, lift: 0.012 });
+  spare(g, 0.08, 1.02, s.L / 2 + 0.12, 0.36);
+  g.decal('rear', tail(-wx * 0.72, -wx * 0.42, 0.72, 0.8), '#e8e8e4', PART.PLATE, { nu: 2, nv: 1, lift: 0.014 });
+  if (!near(g)) return;
+  for (const side of [-1, 1]) {
+    g.box(side * wx * 0.9, 0.42, Z(0.48), 0.12, 0.05, s.L * 0.26, '#15171a', PART.TRIM);
+    // Latches on the bonnet and hinges on the door.
+    g.box(side * wx * 0.74, 1.13, Z(0.13), 0.04, 0.05, 0.09, BLACK, PART.TRIM);
+    for (const y of [0.74, 1.02]) g.box(side * wx * 0.915, y, Z(0.375), 0.03, 0.05, 0.12, BLACK, PART.TRIM);
+  }
+  gaps(g, Z, s, 1.15, { doors: [0.375, 0.6, 0.6], handle: 0.55, hood: 0.32 });
+};
+
+const pickup: Finish = (g, s, text) => {
+  const wx = s.W / 2, Z = (t: number): number => (t - 0.5) * s.L;
+  house(g, s, { belt: 1.1, rise: 0.02, top: 1.66, scr: [0.265, 0.365], a: 0.31, b: 0.455, c: 0.565, d: 0.6, lean: 0.07, rear: [1.24, 1.64, 0.7, 0.64] });
+  cladding(g, s, 0.06, 0.12);
+  g.decal('front', [[wx * 0.52, 0.72], [-wx * 0.52, 0.72], [-wx * 0.56, 0.98], [wx * 0.56, 0.98]], DARK, PART.GLOSS, { nu: 12, nv: 5, round: 0.06 });
+  for (let i = 0; i < (near(g) ? 3 : 1); i++) chrome(g, nose(-wx * 0.53, wx * 0.53, 0.76 + i * 0.075, 0.79 + i * 0.075), 0.014);
+  badge(g, 'front', 0.87);
+  g.pair('front', [[wx * 0.95, 0.78], [wx * 0.57, 0.76], [wx * 0.6, 0.95], [wx * 0.93, 0.99]], '#0b0d10', PART.LENS, { nu: 6, nv: 4, round: 0.12 });
+  disc(g, 'front', wx * 0.72, 0.86, 0.068, WHITE, PART.HEAD, 0.014, 5);
+  g.pair('front', [[wx * 0.93, 0.81], [wx * 0.86, 0.805], [wx * 0.86, 0.94], [wx * 0.92, 0.95]], WHITE, [PART.LEFT, PART.RIGHT], { nu: 1, nv: 2, lift: 0.014 });
+  g.decal('front', nose(-wx * 0.97, wx * 0.97, 0.36, 0.62), PLASTIC, PART.TRIM, { nu: 14, nv: 3 });
+  fogs(g, wx * 0.76, 0.5, 0.045);
+  plate(g, 'front', 0.52, text, YELLOW);
+  // The bed: a dark floor between low walls, with the day's goods in it.
+  g.decal('top', [[-wx * 0.84, Z(0.975)], [wx * 0.84, Z(0.975)], [wx * 0.84, Z(0.655)], [-wx * 0.84, Z(0.655)]], '#08090a', PART.TRIM, { nu: 8, nv: 8, lift: 0.004 });
+  const goods: [number, number, number, number, number, string][] = [[-0.36, 0.71, 0.6, 0.38, 0.5, '#9b7a4e'], [0.36, 0.72, 0.62, 0.28, 0.6, '#b59a6c'], [0, 0.83, 1.24, 0.2, 0.42, '#7b5c37'], [-0.3, 0.93, 0.62, 0.3, 0.34, '#2c5b8a'], [0.36, 0.93, 0.5, 0.22, 0.36, '#8a2f24']];
+  for (const [x, t, w, h, l, c] of near(g) ? goods : goods.slice(0, 3)) g.box(x, 1.13 + h / 2, Z(t), w, h, l, c, PART.RUBBER, 0, 0.94);
+  // A bar behind the cab.
+  for (const side of [-1, 1]) g.box(side * wx * 0.76, 1.42, Z(0.655), 0.05, 0.6, 0.05, '#1a1c1f', PART.TRIM);
+  g.box(0, 1.7, Z(0.655), wx * 1.57, 0.05, 0.05, '#1a1c1f', PART.TRIM);
+  g.pair('rear', tail(wx * 0.8, wx * 0.94, 0.72, 1.05), '#3a0605', PART.LENS, { nu: 2, nv: 5, round: 0.08 });
+  g.pair('rear', tail(wx * 0.815, wx * 0.925, 0.9, 1.02), WHITE, PART.TAIL, { nu: 2, nv: 2, lift: 0.012 });
+  g.pair('rear', tail(wx * 0.815, wx * 0.925, 0.76, 0.87), WHITE, [PART.LEFT, PART.RIGHT], { nu: 2, nv: 2, lift: 0.012 });
+  g.box(0, 0.5, s.L / 2 + 0.02, s.W * 0.9, 0.13, 0.12, '#8d949b', PART.ALLOY);
+  plate(g, 'rear', 0.64, text, YELLOW);
+  if (!near(g)) return;
+  g.decal('rear', tail(-wx * 0.76, wx * 0.76, 1.0, 1.006), '#050506', PART.TRIM, { nu: 8, nv: 1, lift: 0.003 });
+  g.decal('rear', tail(-0.09, 0.09, 0.93, 0.98), DARK, PART.TRIM, { nu: 2, nv: 1, lift: 0.01 });
+  letters(g, 'GOODS CARRIER', 0.81, { ...SIGN, axis: 'rear', w: 0.052, h: 0.075, step: 0.08, t: 0.01, color: '#b3151a', part: PART.PLATE });
+  g.pair('side', [[Z(0.632), 0.5], [Z(0.634), 0.5], [Z(0.634), 1.08], [Z(0.632), 1.08]], '#050506', PART.TRIM, { nu: 1, nv: 5, lift: 0.004 });
+  gaps(g, Z, s, 1.1, { doors: [0.32, 0.455, 0.585], handle: 0.42, hood: 0.265 });
+};
+
 const SIGN: Type = { axis: 'front', w: 0.1, h: 0.16, step: 0.15, t: 0.016, color: '#101215', part: PART.TRIM, lift: 0.012 };
 
-const FINISH: Record<Passenger, Finish> = { mini, zip, premium, cross, midsuv, ladder, taxi };
+const FINISH: Record<Passenger, Finish> = { mini, zip, premium, cross, midsuv, ladder, taxi, classic, maxi, trail, pickup };
 /** Where the door mirrors stand: a little behind the foot of the windscreen, above the sill of the window. */
-const MIRROR: Record<Passenger, [t: number, y: number]> = { mini: [0.335, 0.985], zip: [0.355, 1.0], premium: [0.375, 0.97], cross: [0.345, 1.09], midsuv: [0.36, 1.1], ladder: [0.345, 1.215], taxi: [0.375, 0.955] };
+const MIRROR: Record<Passenger, [t: number, y: number]> = { mini: [0.335, 0.985], zip: [0.355, 1.0], premium: [0.375, 0.97], cross: [0.345, 1.09], midsuv: [0.36, 1.1], ladder: [0.345, 1.215], taxi: [0.375, 0.955], classic: [0.385, 1.05], maxi: [0.29, 1.18], trail: [0.385, 1.2], pickup: [0.335, 1.15] };
 
 /** Body and everything on it, without wheels. From the driver's seat the cabin brings its own mirrors. */
 export const passenger = (g: CarBuilder, kind: Passenger, L: number, W: number, text = '', own = true, fit: Partial<BodySpec> = {}): BodySpec => {
@@ -554,7 +747,97 @@ const dual = (g: CarBuilder, wx: number, z: number, r: number): void => {
   }
 };
 
-const truck = (g: CarBuilder, L: number, W: number, H: number): void => {
+/**
+ * A load that has outgrown its lorry: sacks stacked past the walls on both sides and higher than the cab.
+ * One surface, pushed out into a pillow for every sack.
+ */
+const stack = (g: CarBuilder, z0: number, z1: number, base: number, top: number, w: number, wide: number): void => {
+  const up = 5, along = Math.round((z1 - z0) / 0.98), q = near(g) ? 3 : 2, rows: [number, number, number][][] = [], dark = new Map<string, number>();
+  const bump = (v: number): number => Math.abs(Math.sin(v * Math.PI)) ** 0.45;
+  for (let i = 0; i <= along * q; i++) {
+    const t = i / (along * q), end = Math.min(1, Math.min(t, 1 - t) * along * 1.4) ** 0.4, row: [number, number, number][] = [];
+    for (let j = 0; j <= up * q; j++) {
+      const u = j / (up * q), layer = Math.min(up - 1, Math.floor(u * up)), a = u * Math.PI * 0.5;
+      // Up the side with a belly, then over the top.
+      const x = Math.cos(a) ** 0.5, y = Math.sin(a) ** 0.95, belly = 0.06 * Math.sin(Math.min(1, u * 1.6) * Math.PI);
+      const shift = t * along + (layer % 2) * 0.5, full = bump(u * up) * bump(shift), puff = 0.76 + 0.24 * full;
+      // Night between the sacks, and no two of them from the same mill.
+      const mill = Math.sin(Math.floor(shift) * 12.9 + layer * 78.2) * 43758.5, tone = 0.78 + 0.34 * (mill - Math.floor(mill));
+      const p: [number, number, number] = [(w + (wide - w) * Math.min(1, u * 7)) * (x + belly) * puff * (0.84 + 0.16 * end) * 0.99, base + (top - base) * y * (0.86 + 0.14 * puff) * (0.78 + 0.22 * end), z0 + t * (z1 - z0)];
+      dark.set(`${p[1].toFixed(5)}|${p[2].toFixed(5)}`, tone * (0.3 + 0.7 * Math.min(1, full * 1.25)));
+      row.push(p);
+    }
+    row[row.length - 1]![0] = 0;
+    rows.push(row);
+  }
+  // Closed at both ends.
+  const cap = (r: [number, number, number][], z: number): [number, number, number][] => r.map(([, y]) => [0, y, z]);
+  g.loft([cap(rows[0]!, z0), ...rows, cap(rows[rows.length - 1]!, z1)], '#a88a5c', PART.RUBBER, false, (p) => dark.get(`${p[1].toFixed(5)}|${p[2].toFixed(5)}`) ?? 0.5);
+  if (!near(g)) return;
+  // Ropes over everything.
+  for (let i = 1; i < along; i += 2) {
+    const r = rows[i * q]!, k = 1.035;
+    for (let j = 0; j < r.length - 1; j++) for (const e of [-1, 1]) {
+      const a = r[j]!, b = r[j + 1]!, z = a[2];
+      const A: [number, number, number] = [e * a[0] * k, a[1] + 0.03, z - 0.02 * e], B: [number, number, number] = [e * a[0] * k, a[1] + 0.03, z + 0.02 * e];
+      g.quad(B, A, [e * b[0] * k, b[1] + 0.03, z - 0.02 * e], [e * b[0] * k, b[1] + 0.03, z + 0.02 * e], '#2a2116', PART.RUBBER);
+    }
+  }
+};
+
+/** An old army car with a canvas roof, two people in front and the rain at the sides. */
+const jeep = (g: CarBuilder, L: number, W: number, H: number): void => {
+  const z0 = -L / 2, z1 = L / 2 - 0.16, wx = W / 2, canvas = '#77704a', dash = z0 + 1.24;
+  g.hull({ z0: z0 + 0.08, z1: dash, y0: 0.52, y1: 1.02, w: 1.02, round: 0.06 });
+  g.hull({ z0: dash - 0.05, z1, y0: 0.46, y1: 0.98, w: W * 0.97, round: 0.05 });
+  // Darkness inside, and in it the driver.
+  g.hull({ z0: dash + 0.06, z1: z1 - 0.95, y0: 0.9, y1: H - 0.2, w: W * 0.78, round: 0.03, color: '#070808', part: PART.TRIM });
+  // Screen, roof, and the back curtain with its little window.
+  g.hull({ z0: dash - 0.03, z1: dash + 0.02, y0: 0.96, y1: H - 0.16, w: W * 0.86, round: 0.03 });
+  g.decal('front', nose(-wx * 0.78, wx * 0.78, 1.06, H - 0.24), GLASS, PART.LENS, { nu: 8, nv: 4, round: 0.06, lift: 0.01, clear: true });
+  g.hull({ z0: dash - 0.06, z1: z1 + 0.02, y0: H - 0.24, y1: H, w: W * 0.94, round: 0.11, color: canvas, part: PART.RUBBER });
+  g.hull({ z0: z1 - 0.98, z1: z1 - 0.01, y0: 0.95, y1: H - 0.14, w: W * 0.92, round: 0.05, color: canvas, part: PART.RUBBER });
+  g.decal('rear', tail(-0.27, 0.27, 1.26, 1.5), '#0b0c0e', PART.LENS, { nu: 4, nv: 3, round: 0.15, lift: 0.01 });
+  g.pair('side', [[z1 - 0.72, 1.22], [z1 - 0.28, 1.22], [z1 - 0.28, 1.48], [z1 - 0.72, 1.48]], '#0b0c0e', PART.LENS, { nu: 3, nv: 2, round: 0.15, lift: 0.01 });
+  // The face: slots pressed out of flat steel, a lamp on either side.
+  for (let i = -3; i <= 3; i++) g.decal('front', nose(i * 0.082 - 0.024, i * 0.082 + 0.024, 0.66, 0.93), DARK, PART.TRIM, { nu: 1, nv: 3, round: 0.4, lift: 0.008 });
+  disc(g, 'front', 0.39, 0.82, 0.092, '#15171a', PART.TRIM, 0.008, 6);
+  disc(g, 'front', 0.39, 0.82, 0.076, WHITE, PART.HEAD, 0.018, 6);
+  g.box(0, 0.5, z0 + 0.03, W * 0.94, 0.14, 0.07, WHITE, PART.PAINT);
+  plate(g, 'front', 0.58, '');
+  for (const side of [-1, 1]) {
+    // Flat wings that a goat could stand on.
+    g.box(side * (wx - 0.145), 0.87, z0 + 0.62, 0.29, 0.04, 0.96, WHITE, PART.PAINT);
+    g.quad(...(side > 0
+      ? [[wx - 0.29, 0.89, z0 + 1.09], [wx - 0.29, 0.52, z0 + 1.3], [wx, 0.52, z0 + 1.3], [wx, 0.89, z0 + 1.09]]
+      : [[-wx, 0.89, z0 + 1.09], [-wx, 0.52, z0 + 1.3], [-wx + 0.29, 0.52, z0 + 1.3], [-wx + 0.29, 0.89, z0 + 1.09]]) as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]], WHITE, PART.PAINT);
+    g.box(side * (wx - 0.1), 0.915, z0 + 0.24, 0.07, 0.05, 0.05, WHITE, side < 0 ? PART.LEFT : PART.RIGHT);
+    g.wheel(side * (wx - 0.11), 0.36, z0 + 0.62, 0.36, 0.19, { side, blur: true, rimSize: 0.56 });
+    g.wheel(side * (wx - 0.11), 0.36, z1 - 0.56, 0.36, 0.19, { side, blur: true, rimSize: 0.56 });
+  }
+  g.pair('side', [[z1 - 1.0, 0.47], [z1 - 0.12, 0.47], [z1 - 0.18, 0.84], [z1 - 0.94, 0.84]], '#060708', PART.TRIM, { nu: 7, nv: 4, round: 0.3, lift: 0.006 });
+  g.pair('rear', tail(wx * 0.74, wx * 0.92, 0.6, 0.84), '#15171a', PART.TRIM, { nu: 2, nv: 2, lift: 0.006 });
+  g.pair('rear', tail(wx * 0.765, wx * 0.9, 0.73, 0.82), WHITE, PART.TAIL, { nu: 2, nv: 2, round: 0.6, lift: 0.016 });
+  g.pair('rear', tail(wx * 0.765, wx * 0.9, 0.62, 0.71), WHITE, [PART.LEFT, PART.RIGHT], { nu: 2, nv: 2, round: 0.6, lift: 0.016 });
+  spare(g, 0.1, 0.92, z1 + 0.15, 0.33);
+  g.box(0, 0.42, 0, W * 0.6, 0.14, L * 0.8, '#0a0b0d', PART.TRIM);
+  if (!near(g)) return;
+  const seat = (z: number, shirt: string): void => {
+    g.pair('side', [[z - 0.17, 0.99], [z + 0.17, 0.99], [z + 0.13, 1.3], [z - 0.13, 1.3]], shirt, PART.TRIM, { nu: 4, nv: 3, round: 0.3, lift: 0.012 });
+    g.pair('side', [[z - 0.08, 1.31], [z + 0.08, 1.31], [z + 0.08, 1.52], [z - 0.08, 1.52]], '#4a3022', PART.TRIM, { nu: 4, nv: 4, round: 1, lift: 0.014 });
+  };
+  seat(dash + 0.52, '#5e6650');
+  // The cut-out doorway, a shovel, and a can on the flank.
+  g.pair('side', [[dash + 0.12, 0.66], [dash + 0.72, 0.66], [dash + 0.72, 0.97], [dash + 0.12, 0.97]], '#0b0c0b', PART.TRIM, { nu: 4, nv: 3, round: 0.25, lift: 0.006 });
+  g.box(-wx * 0.99, 0.8, z1 - 0.62, 0.02, 0.03, 0.8, '#7b5c37', PART.PLATE);
+  for (const side of [-1, 1]) {
+    g.box(side * (wx * 0.88 + 0.1), 1.2, dash, 0.2, 0.02, 0.02, BLACK, PART.TRIM);
+    g.box(side * (wx * 0.88 + 0.18), 1.28, dash, 0.13, 0.15, 0.03, BLACK, PART.GLOSS);
+  }
+};
+
+const truck = (g: CarBuilder, L: number, wide: number, H: number, sacks = false): void => {
+  const W = sacks ? 2.44 : wide;
   const z0 = -L / 2, z1 = L / 2, wx = W / 2, back = z0 + 1.95;
   cab(g, { z0, z1: back, y0: 0.56, y1: 2.62, w: W * 0.95, glass: [1.62, 2.3], door: z0 + 1.35, round: 0.13 });
   // The painted face: a crown over the cab, a bright grille, a striped bumper.
@@ -575,7 +858,7 @@ const truck = (g: CarBuilder, L: number, W: number, H: number): void => {
   // The wooden body: boards between posts, each panel painted.
   const b0 = back + 0.12, mid = (b0 + z1) / 2, len = z1 - b0, floor = 1.12, wall = 2.55;
   g.hull({ z0: b0, z1, y0: floor, y1: wall, w: W, round: 0.03, color: '#b4581b', part: PART.PLATE });
-  const n = near(g) ? 6 : 3;
+  const n = near(g) ? (sacks ? 4 : 6) : 3;
   for (let i = 0; i < n; i++) {
     const a = b0 + 0.07 + (i * (len - 0.1)) / n, b = b0 + 0.02 + ((i + 1) * (len - 0.1)) / n, m = (a + b) / 2;
     g.pair('side', [[a, floor + 0.12], [b, floor + 0.12], [b, floor + 0.58], [a, floor + 0.58]], i % 2 ? '#1f5f8f' : '#1d7a4b', PART.PLATE, { nu: 2, nv: 1, lift: 0.012 });
@@ -588,16 +871,17 @@ const truck = (g: CarBuilder, L: number, W: number, H: number): void => {
     g.pair('side', [[a, wall - 0.36], [b, wall - 0.36], [b, wall - 0.33], [a, wall - 0.33]], '#7a3d10', PART.PLATE, { nu: 1, nv: 1, lift: 0.016 });
   }
   // A tarpaulin over the load, roped down.
-  g.hull({ z0: b0 + 0.12, z1: z1 - 0.1, y0: wall - 0.1, y1: H - 0.04, w: W * 0.93, round: 0.3, color: '#33513a', part: PART.PLATE });
-  if (near(g)) for (let i = 1; i < 6; i++) g.box(0, H - 0.02, b0 + (i * len) / 6, W * 0.72, 0.022, 0.028, '#b9a77c', PART.PLATE);
+  if (sacks) stack(g, b0 - 0.5, z1 - 0.02, wall - 0.12, H + 0.04, wx * 0.97, wide / 2);
+  else g.hull({ z0: b0 + 0.12, z1: z1 - 0.1, y0: wall - 0.1, y1: H - 0.04, w: W * 0.93, round: 0.3, color: '#33513a', part: PART.PLATE });
+  if (near(g) && !sacks) for (let i = 1; i < 6; i++) g.box(0, H - 0.02, b0 + (i * len) / 6, W * 0.72, 0.022, 0.028, '#b9a77c', PART.PLATE);
   // The back, which is what everybody reads.
   g.decal('rear', tail(-wx * 0.9, wx * 0.9, floor + 0.1, wall - 0.1), '#7d1512', PART.PLATE, { nu: 4, nv: 3, lift: 0.008 });
   g.decal('rear', tail(-wx * 0.82, wx * 0.82, 1.78, 2.3), YELLOW, PART.PLATE, { nu: 4, nv: 2, lift: 0.014 });
   stripes(g, 'rear', wx * 0.94, 0.88, 1.08, 12, '#d8d4c8', '#b3151a', 0.01);
   if (near(g)) {
-    letters(g, 'HORN PLEASE', 2.04, { ...SIGN, axis: 'rear', w: 0.11, h: 0.24, step: 0.166, t: 0.021, color: '#b3151a', part: PART.PLATE, lift: 0.024 });
-    letters(g, 'KEEP DISTANCE', 1.55, { ...SIGN, axis: 'rear', w: 0.075, h: 0.14, step: 0.118, t: 0.012, color: '#e9e3d0', part: PART.PLATE, lift: 0.024 });
-    disc(g, 'rear', wx * 0.7, 2.42, 0.075, '#1f5f8f', PART.PLATE, 0.02, 5);
+    letters(g, sacks ? 'BLOW HORN' : 'HORN PLEASE', 2.04, { ...SIGN, axis: 'rear', w: 0.11, h: 0.24, step: 0.166, t: 0.021, color: '#b3151a', part: PART.PLATE, lift: 0.024 });
+    if (!sacks) letters(g, 'KEEP DISTANCE', 1.55, { ...SIGN, axis: 'rear', w: 0.075, h: 0.14, step: 0.118, t: 0.012, color: '#e9e3d0', part: PART.PLATE, lift: 0.024 });
+    if (!sacks) disc(g, 'rear', wx * 0.7, 2.42, 0.075, '#1f5f8f', PART.PLATE, 0.02, 5);
   }
   g.hull({ z0: z1 - 0.3, z1: z1 + 0.01, y0: 0.58, y1: 1.1, w: W * 0.96, round: 0.02, color: '#15171a', part: PART.TRIM });
   stripes(g, 'rear', wx * 0.92, 0.94, 1.07, 12, '#d8d4c8', '#b3151a', 0.012);
@@ -650,7 +934,7 @@ const tipper = (g: CarBuilder, L: number, W: number, H: number): void => {
   g.box(0, hi + 0.16, b0 - 0.32, W * 0.94, 0.07, 0.8, WHITE, PART.PAINT, 0, 0.96);
   g.box(0, hi + 0.02, b0 + 0.02, W * 0.94, 0.3, 0.06, WHITE, PART.PAINT);
   const heap = (k: number, z: number): [number, number, number][] => [[wx * 0.9 * k, hi + 0.04, z], [wx * 0.62 * k, hi + 0.04 + (H - hi) * 0.62 * k, z], [wx * 0.3 * k, hi + 0.04 + (H - hi) * 0.9 * k, z], [0, hi + 0.02 + (H - hi) * k, z]];
-  g.loft([heap(0.02, b0 + 0.12), heap(0.7, b0 + 0.7), heap(1, mid - 0.3), heap(0.9, mid + 0.6), heap(0.55, z1 - 0.5), heap(0.02, z1 - 0.08)], '#a07a48', PART.PLATE);
+  g.loft([heap(0.02, b0 + 0.12), heap(0.7, b0 + 0.7), heap(1, mid - 0.3), heap(0.9, mid + 0.6), heap(0.55, z1 - 0.5), heap(0.02, z1 - 0.08)], '#a07a48', PART.RUBBER);
   // Tail gate in warning stripes.
   g.hull({ z0: z1 - 0.05, z1: z1 + 0.025, y0: lo + 0.03, y1: hi - 0.06, w: W * 0.85, round: 0.015 });
   stripes(g, 'rear', wx * 0.84, lo + 0.2, lo + 0.5, 8, '#e0b21c', '#a01515', 0.01);
@@ -733,7 +1017,7 @@ const citybus = (g: CarBuilder, L: number, W: number, H: number): void => {
   }
 };
 
-const WORKERS: Partial<Record<VehicleKind, (g: CarBuilder, L: number, W: number, H: number) => void>> = { auto, tempo, truck, tipper, citybus };
+const WORKERS: Partial<Record<VehicleKind, (g: CarBuilder, L: number, W: number, H: number) => void>> = { auto, tempo, truck, tipper, citybus, jeep, sacks: (g, L, W, H) => truck(g, L, W, H, true) };
 
 export const isPassenger = (kind: VehicleKind): kind is Passenger => kind in FINISH;
 export const worker = (kind: VehicleKind) => WORKERS[kind];
@@ -752,6 +1036,18 @@ export const distantIndian = (g: CarBuilder, kind: VehicleKind, L: number, W: nu
     slab(belt, H - 0.06, r[0]![0] + 0.02, r[r.length - 1]![0], W * 0.92, GLASS, PART.GLASS, 0.8);
     g.cabin = null;
     slab(H - 0.07, H, r[0]![0] + 0.14, r[r.length - 1]![0] - 0.08, W * 0.74, kind === 'taxi' ? YELLOW : WHITE, kind === 'taxi' ? PART.PLATE : PART.PAINT);
+    if (kind === 'trail') {
+      slab(H - 0.35, H + 0.01, 0.42, 0.99, W * 0.78, PLASTIC, PART.TRIM);
+      slab(0.68, 1.36, 0.99, 1.03, 0.6, '#0d0e10', PART.RUBBER);
+      slab(0.5, 0.96, 0.0, 0.33, W * 0.99, PLASTIC, PART.TRIM);
+      slab(0.5, 0.96, 0.64, 0.92, W * 0.99, PLASTIC, PART.TRIM);
+    }
+    if (kind === 'maxi') slab(H, H + 0.24, 0.48, 0.88, W * 0.62, '#2c5b8a', PART.PLATE, 0.9);
+    if (kind === 'pickup') {
+      slab(belt, belt + 0.28, 0.67, 0.95, W * 0.74, '#9b7a4e', PART.PLATE, 0.9);
+      slab(1.67, 1.72, 0.65, 0.66, W * 0.8, '#1a1c1f', PART.TRIM);
+    }
+    if (kind === 'classic') for (const y of [0, 1]) slab(0.35, 0.46, y ? 1.005 : -0.03, y ? 1.03 : -0.005, W * 0.9, CHROME, PART.ALLOY);
     if (kind === 'cross' || kind === 'midsuv' || kind === 'ladder') slab(s.y0 - 0.01, s.y0 + 0.2, 0.0, 1.0, W * 0.985, PLASTIC, PART.TRIM);
     if (kind === 'cross') slab(0.62, 1.18, 0.99, 1.036, 0.56, WHITE, PART.PAINT);
     if (kind === 'taxi') slab(H, H + 0.08, 0.42, 0.47, 0.34, '#ffe07a', PART.CABIN);
@@ -774,8 +1070,19 @@ export const distantIndian = (g: CarBuilder, kind: VehicleKind, L: number, W: nu
     slab(1.05, 1.32, 0.42, 0.88, W * 0.85, '#8a6a42', PART.PLATE);
     wheels(0.16, 0.81);
     [head, back] = [0.81, 0.62];
-  } else if (kind === 'truck' || kind === 'tipper') {
-    const tip = kind === 'tipper', c = tip ? 0.257 : 0.217;
+  } else if (kind === 'jeep') {
+    slab(0.5, 1.0, 0.02, 0.36, W * 0.66, WHITE, PART.PAINT);
+    slab(0.84, 0.9, 0.04, 0.34, W, WHITE, PART.PAINT);
+    slab(0.46, 0.98, 0.34, 0.95, W * 0.97, WHITE, PART.PAINT);
+    slab(0.98, 1.62, 0.35, 0.66, W * 0.8, '#070808', PART.TRIM);
+    slab(0.96, H - 0.1, 0.67, 0.95, W * 0.92, '#77704a', PART.PLATE);
+    slab(H - 0.22, H, 0.33, 0.96, W * 0.94, '#77704a', PART.PLATE, 0.9);
+    slab(0.6, 1.24, 0.96, 0.997, 0.56, '#0d0e10', PART.RUBBER);
+    wheels(0.175, 0.797);
+    [head, back, lamp] = [0.82, 0.72, 0.13];
+  } else if (kind === 'truck' || kind === 'tipper' || kind === 'sacks') {
+    const tip = kind === 'tipper', c = tip ? 0.257 : 0.217, wide = W;
+    if (kind === 'sacks') W = 2.44;
     slab(0.58, tip ? 2.72 : 2.62, 0, c, W * 0.95, WHITE, PART.PAINT, 0.97);
     slab(1.65, 2.35, -0.002, c * 0.7, W * 0.96, GLASS, PART.LENS, 0.99);
     if (tip) {
@@ -783,9 +1090,12 @@ export const distantIndian = (g: CarBuilder, kind: VehicleKind, L: number, W: nu
       slab(2.64, H, c + 0.06, 0.97, W * 0.84, '#a07a48', PART.PLATE, 0.45);
       slab(1.36, 1.66, 0.995, 1.004, W * 0.84, '#c9661a', PART.PLATE);
     } else {
-      slab(2.62, 3.0, 0.03, 0.06, W * 0.94, '#c21f1a', PART.PLATE);
+      if (kind === 'truck') slab(2.62, 3.0, 0.03, 0.06, W * 0.94, '#c21f1a', PART.PLATE);
       slab(1.12, 2.56, c + 0.013, 1, W, '#b4581b', PART.PLATE);
-      slab(2.5, H, c + 0.03, 0.985, W * 0.92, '#33513a', PART.PLATE, 0.86);
+      if (kind === 'sacks') {
+        slab(2.5, 3.3, c - 0.03, 0.99, wide, '#b08f5c', PART.PLATE);
+        slab(3.3, H, c, 0.97, wide * 0.96, '#a5834f', PART.PLATE, 0.6);
+      } else slab(2.5, H, c + 0.03, 0.985, W * 0.92, '#33513a', PART.PLATE, 0.86);
       slab(1.25, 2.4, 0.995, 1.002, W * 0.9, '#7d1512', PART.PLATE);
       slab(1.78, 2.3, 0.998, 1.004, W * 0.82, YELLOW, PART.PLATE);
     }

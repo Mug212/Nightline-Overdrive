@@ -410,7 +410,7 @@ export class GameEngine {
     const side = this.outside.side(this.store.data.settings.side);
     if (this.runOptions.driveSide === undefined) this.side = side;
     this.region = this.runOptions.region ?? this.outside.region();
-    this.render.setRegion(this.region, this.runOptions.region === undefined ? this.outside.land() : this.region === 'india' ? 'india' : 'temperate');
+    this.render.setRegion(this.region, this.runOptions.region === undefined ? this.outside.land() : ({ india: 'india', hills: 'himalaya', world: 'temperate' } as const)[this.region]);
     // The driver sits next to the centre line.
     this.render.setSeat((this.runOptions.driveSide ?? side) === 1 ? -1 : 1);
   }

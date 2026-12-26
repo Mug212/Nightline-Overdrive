@@ -165,9 +165,9 @@ export class CarBuilder {
     this.shell(rows, color, part, true, shade);
   }
 
-  /** A smooth symmetric shell of your own: rows from nose to tail, each from the sill up to the centre line, x ≥ 0. hard keeps its edges. */
-  loft(half: P3[][], color: string, part: number, hard = false): this {
-    if (!hard) this.mirrored(half, color, part, (p) => 0.55 + 0.45 * clamp((p[1] - 0.24) / 0.4, 0, 1));
+  /** A smooth symmetric shell of your own: rows from nose to tail, each from the sill up to the centre line, x ≥ 0. hard keeps its edges, shade darkens single points. */
+  loft(half: P3[][], color: string, part: number, hard = false, shade = (p: P3): number => 0.55 + 0.45 * clamp((p[1] - 0.24) / 0.4, 0, 1)): this {
+    if (!hard) this.mirrored(half, color, part, shade);
     else {
       // Row by row and strip by strip, so no two faces share a normal.
       for (let i = 0; i < half.length - 1; i++) {
