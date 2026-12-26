@@ -16,12 +16,13 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 
 | What | Target | Measured |
 |---|---|---|
-| Fairness | a survivable path always exists | 1,000 seeds x 60 s at full difficulty: 0 crashes, 0 touches, mean 232 km/h, a third each on dry, wet and snowy road |
-| Frame rate, Medium | 60 | 60 drawn pictures a second on a quiet PC, with the picture scaled to 0.64 to 0.75 each way. 13 to 46, with pauses of about a second, while the PC is short of memory or another program uses the graphics chip |
+| Fairness | a survivable path always exists | 1,000 seeds x 60 s at full difficulty: passes, a third each on dry, wet and snowy road, and a third each with the traffic of the world, India and the hills |
+| Frame rate, Medium | 60 | 60 drawn pictures a second on a quiet PC in eight scenes including Kashmir and India, longest pause 30 ms, with the picture scaled to 0.64 to 0.8 each way. 13 to 46, with pauses of about a second, while the PC is short of memory or another program uses the graphics chip |
 | Start to menu | under 10 s | 3 to 7 s on a quiet PC, over 45 s when it is out of memory |
-| Triangles, Low | 120k | up to 113k, enforced by test |
+| Triangles, Low | 120k | enforced by test in Reykjavik, Mumbai and Srinagar |
 | Triangles and calls, Medium | 300k, 150 | enforced by test from the chase camera. Cockpit in the rain: 281k seen in `perf.mjs`, not enforced |
-| JS, gzipped | 500 KB | 271 KB |
+| JS, gzipped | 500 KB | 317 KB |
+| Whole website | 3 MB | 1.9 MB. The single file is 2.2 MB |
 | First new car | about 20 minutes | 14 to 26 minutes, all four cars after 5 to 7 hours. Worked out with a bot that drives like a typical player, enforced by test |
 | Memory of the test browser | flat | about 0.8 GB, half of it for graphics, flat over ten tests in a row |
 | Restart | under 1 s | 0.5 s rolling start, enforced by test |
