@@ -2,7 +2,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Po
 import { BEND_PARS, bendUniforms } from './bend';
 import { OUT_PARS, output } from './output';
 
-const MAX = 256;
+const MAX = 640;
 
 /** Additive lamp halos with a minimum pixel size, so distant traffic never vanishes between pixels. */
 export class Glows {

@@ -6,15 +6,17 @@ import type { Settings, ViewSetting } from '../safety/SafeStorage';
 import type { Sim } from '../sim/Sim';
 import { MAX_VEHICLES } from '../sim/Traffic';
 import type { Baked } from './bake';
+import { Band, type Mood } from './Band';
 import BakeWorker from './bake?worker&inline';
+import { BEAT, STEMS } from './music';
 import { NEEDED, RECIPES } from './recipes';
 import { type Clip, ENGINE_RPM, engineCycles, type Job } from './synth';
 
 /** Always-running recordings beside the engine. Silent until something turns them up. */
 const LOOPS = ['air', 'wet', 'road', 'rain', 'drizzle', 'squeal', 'jet', 'rotor'] as const;
 type Loop = (typeof LOOPS)[number];
-/** Steps of a pentatonic scale, so any chain of near misses sounds in tune. */
-const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+/** The pitch of the recorded chime, Hz. */
+const CHIME = 520;
 /** What each camera hears. cut and wrap are low-pass filters on the engine and on the outside world. */
 const EARS: Record<ViewSetting, { engine: number; cut: number; outside: number; wrap: number; roof: number; rotor: number }> = {
   chase: { engine: 1, cut: 9000, outside: 0.8, wrap: 11000, roof: 0.1, rotor: 0 },
@@ -60,6 +62,9 @@ export class Sound {
   private todo = RECIPES.map(([name, make]) => ({ name, make, job: null as Job | null }));
   private rng = new Rng(808);
   private master!: GainNode;
+  private music!: GainNode;
+  private band: Band | null = null;
+  private mood: Mood = { scene: 'menu', combo: 1, overdrive: false, pace: 0 };
   private engineBus!: GainNode;
   private engineCut!: BiquadFilterNode;
   private fx!: GainNode;
@@ -198,6 +203,7 @@ export class Sound {
     this.engineCut = low(9000, this.master);
     this.engineBus = gain(1, this.engineCut);
     this.fx = gain(1, this.master);
+    this.music = gain(1, this.master);
     this.worldCut = low(11000, this.fx);
     this.world = gain(1, this.worldCut);
     this.engineTone = new Dial(this.engineCut.frequency, 0.08);
@@ -271,6 +277,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.quiet ? 0 : s.volume ** 2 * 1.7, t, 0.03);
     this.fx.gain.setTargetAtTime(s.effectsVolume ** 2 * 1.25, t, 0.03);
+    this.music.gain.setTargetAtTime(s.musicVolume ** 2 * 0.64, t, 0.03);
     if (this.quiet === was) return;
     if (this.quiet) setTimeout(() => this.quiet && this.sleep(), 140);
     else this.wake();
@@ -311,10 +318,18 @@ export class Sound {
     bus.on('resumed', () => this.hush(false));
     bus.on('state', (e) => e.to === 'MENU' && this.hush(false));
     bus.on('nearMiss', (e) => {
-      const step = SCALE[Math.min(e.combo - 2, SCALE.length - 1)] ?? 0;
-      this.shot('chime', e.insane ? 0.3 : 0.17, { rate: 2 ** (step / 12), pan: e.side * 0.25 });
-      if (e.insane) this.shot('chime', 0.2, { rate: 2 ** ((step + 12) / 12), pan: e.side * 0.25, when: 0.07 });
+      // In key and on the beat, so a chain of close passes plays a melody over the song.
+      const { ctx, band } = this;
+      if (!ctx) return;
+      const at = band && this.settings.musicVolume > 0 ? band.soon() : ctx.currentTime;
+      const hz = band ? band.note(at, e.combo - 2) : CHIME * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17, 19][e.combo - 2]! / 12);
+      const o = { rate: hz / CHIME, pan: e.side * 0.25, when: at - ctx.currentTime };
+      this.shot('chime', e.insane ? 0.3 : 0.2, o);
+      if (e.insane) this.shot('chime', 0.22, { ...o, rate: o.rate * 2, when: o.when + BEAT / 4 });
     });
+    bus.on('scrape', (e) => this.band?.duck(e.hard ? 0.5 : 0.25));
+    bus.on('bump', () => this.band?.duck(0.5));
+    bus.on('crash', () => this.band?.duck(0.6));
     bus.on('scrape', (e) => this.shot(e.hard ? 'scrape1' : 'scrape0', e.hard ? 0.95 : 0.5, { rate: this.rng.range(0.82, 1.15), pan: e.side * 0.6 }));
     bus.on('bump', () => this.shot('thud', 0.95));
     bus.on('crash', (e) => {
@@ -343,7 +358,7 @@ export class Sound {
   }
 
   /** Plays a recording once. Quietly skips it when sound is off or too much is going on. */
-  private shot(name: string, gain: number, o: { rate?: number; pan?: number; when?: number } = {}): void {
+  private shot(name: string, gain: number, o: { rate?: number; pan?: number; when?: number; from?: number; music?: boolean } = {}): void {
     const { ctx } = this;
     if (!ctx || this.quiet || this.shots >= MAX_SHOTS || ctx.state !== 'running') return;
     const b = this.buffer(name);
@@ -360,13 +375,13 @@ export class Sound {
       (end as StereoPannerNode).pan.value = clamp(o.pan, -1, 1);
       g.connect(end);
     }
-    end.connect(this.fx);
+    end.connect(o.music ? this.music : this.fx);
     this.shots++;
     src.onended = () => {
       this.shots--;
       end.disconnect();
     };
-    src.start(ctx.currentTime + (o.when ?? 0));
+    src.start(ctx.currentTime + (o.when ?? 0), o.from ?? 0);
   }
 
   // --- Every frame ------------------------------------------------------------------------------
@@ -394,9 +409,33 @@ export class Sound {
       this.joints(p.s, p.v);
       // The ear cannot tell 30 changes a second from 60.
       if (this.frame++ % 2 === 0) this.mix(sim, onMenu);
+      this.play(sim, onMenu);
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  /** The song follows the drive. It starts as soon as all of its layers have been calculated. */
+  private play(sim: Sim, onMenu: boolean): void {
+    const { mood } = this, p = sim.player;
+    if (!this.band) {
+      if (!STEMS.every((s) => this.raw.has(s) || this.buffers.has(s))) return;
+      const ctx = this.ctx!;
+      this.band = new Band(ctx, this.music, (n) => this.buffer(n)!, (name, at, from) => this.shot(name, name === 'rise' ? 0.4 : 0.75, { when: at - ctx.currentTime, from, music: true }));
+    }
+    mood.scene = onMenu ? 'menu' : p.crashed ? 'wreck' : 'drive';
+    mood.combo = sim.scoring.combo;
+    mood.overdrive = !onMenu && sim.scoring.overdrive;
+    mood.pace = clamp((p.kmh - 80) / 170, 0, 1);
+    this.band.update(mood);
+  }
+
+  /** How hard the beat is hitting right now, 1 on it and fading to 0, and whether the drop has come. For the lights. */
+  pulse(out: { beat: number; dropped: boolean }): void {
+    const b = this.band && this.ctx?.state === 'running' ? this.band : null;
+    const at = b ? b.beat : performance.now() / 1000 / BEAT;
+    out.beat = Math.max(0, 1 - (((at % 1) + 1) % 1) / 0.8) ** 1.6;
+    out.dropped = !b || this.ctx!.currentTime >= b.drop;
   }
 
   private mix(sim: Sim, onMenu: boolean): void {

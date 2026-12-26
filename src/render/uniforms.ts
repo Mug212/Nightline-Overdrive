@@ -58,6 +58,8 @@ export const world = {
   uChop: { value: 0 },
   /** Light of the nitro flames on the road behind the car. */
   uJet: { value: 0 },
+  /** Lamps, signs and windows, times this. They beat with the music in OVERDRIVE. */
+  uPulse: { value: 1 },
   uAtlas: { value: null as Texture | null },
 };
 
@@ -141,6 +143,7 @@ uniform float uSnow;
 uniform float uFlash;
 uniform float uRain;
 uniform float uChop;
+uniform float uPulse;
 varying highp vec3 vNlP;
 
 float nlHash(vec2 p) {

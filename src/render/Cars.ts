@@ -183,6 +183,8 @@ export class Cars {
   readonly car = new Group();
   /** 0 to 1: how bright the player's lamps are. */
   head = 1;
+  /** 0 to 1: how far lamps are drawn out into streaks. */
+  stretch = 0;
   private close: Fleet[];
   private far: Fleet[];
   /** A few boxes each, for the cars that are only some pixels wide. */
@@ -431,6 +433,7 @@ export class Cars {
       const face = z + c.halfL + 0.15;
       this.glows.add(x - w, front, face, 0.9, 0.94, 1, 1.5, 1.25 * lit);
       this.glows.add(x + w, front, face, 0.9, 0.94, 1, 1.5, 1.25 * lit);
+      this.streak(x, w, front, z - c.halfL, -1, 0.9, 0.94, 1, 0.5 * lit);
       return;
     }
     const face = z + c.halfL + 0.12;
@@ -440,8 +443,20 @@ export class Cars {
       this.glows.add(x - w, rear, face, 1, 0.03, 0.02, size, b);
       this.glows.add(x + w, rear, face, 1, 0.03, 0.02, size, b);
     }
+    this.streak(x, w, rear, face, 1, 1, 0.03, 0.02, 0.35 + 0.5 * b);
     if (left > 0) this.glows.add(x - w * 1.1, rear - 0.08, face, 1, 0.5, 0.08, 1.4, 1.2);
     if (right > 0) this.glows.add(x + w * 1.1, rear - 0.08, face, 1, 0.5, 0.08, 1.4, 1.2);
+  }
+
+  /** The light a lamp leaves behind on film: more halos in a row, each fainter than the one before. */
+  private streak(x: number, w: number, y: number, z: number, way: number, r: number, g: number, b: number, power: number): void {
+    if (this.stretch < 0.02 || z < -170 || z > 4) return;
+    for (let k = 1; k <= 8; k++) {
+      const p = power * this.stretch * (1 - k * 0.105);
+      const at = z + way * k * 0.62 * this.stretch;
+      this.glows.add(x - w, y, at, r, g, b, 1, p);
+      this.glows.add(x + w, y, at, r, g, b, 1, p);
+    }
   }
 
   private updateHero(p: Player, alpha: number, dt: number, lit: number): void {

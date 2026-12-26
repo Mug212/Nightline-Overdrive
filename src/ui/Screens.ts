@@ -103,6 +103,7 @@ export class Screens {
       ${slider('volume', 'volume')}
       ${slider('engineVolume', 'engineVolume')}
       ${slider('effectsVolume', 'effectsVolume')}
+      ${slider('musicVolume', 'musicVolume')}
       ${select('view', 'view', ['chase', 'hood', 'cockpit', 'heli'], 'view_')}
       ${select('side', 'side', ['auto', 'left', 'right'], 'side_')}
       </div><div>
@@ -240,7 +241,7 @@ export class Screens {
   }
 
   private slide(input: HTMLInputElement): void {
-    const key = input.dataset.s as 'volume' | 'engineVolume' | 'effectsVolume';
+    const key = input.dataset.s as 'volume' | 'engineVolume' | 'effectsVolume' | 'musicVolume';
     this.store.data.settings[key] = Number(input.value);
     this.act.settingsChanged(key);
   }

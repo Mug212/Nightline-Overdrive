@@ -40,6 +40,9 @@ export class Hud {
   private count: HTMLElement;
   private nitroFx: HTMLElement;
   private hitFx: HTMLElement;
+  private overFx: HTMLElement;
+  private overName: HTMLElement;
+  private overShown = 0;
   private viewName: HTMLElement;
   private news: News;
   private pops: HTMLElement[] = [];
@@ -52,6 +55,8 @@ export class Hud {
     this.el = make(root, 'hud');
     this.nitroFx = make(this.el, 'nitroFx');
     this.hitFx = make(this.el, 'hitFx');
+    this.overFx = make(this.el, 'overFx');
+    this.overName = make(this.el, 'overName', `${t('overdrive')} <b>x2</b>`);
     const score = make(this.el, 'score', '<b>0</b><span></span>');
     this.score = score.querySelector('b')!;
     this.dist = score.querySelector('span')!;
@@ -92,7 +97,9 @@ export class Hud {
     this.el.hidden = !on;
     if (!on) {
       this.nitroFx.classList.remove('on');
-      this.combo.classList.remove('on', 'lost');
+      this.combo.classList.remove('on', 'lost', 'over');
+      this.overName.classList.remove('go');
+      this.glow(0);
     }
   }
 
@@ -200,6 +207,20 @@ export class Hud {
   nitro(on: boolean): void {
     this.nitroFx.classList.toggle('on', on);
     this.bar.classList.toggle('on', on);
+  }
+
+  /** OVERDRIVE: the combo turns amber and its bar now counts down the whole thing. */
+  overdrive(on: boolean): void {
+    this.combo.classList.toggle('over', on);
+    if (on) replay(this.overName, 'go');
+  }
+
+  /** Light along the edges of the picture, 0 to 1. */
+  glow(v: number): void {
+    const to = Math.round(v * 50) / 50;
+    if (to === this.overShown) return;
+    this.overShown = to;
+    this.overFx.style.opacity = String(to);
   }
 
   hit(): void {

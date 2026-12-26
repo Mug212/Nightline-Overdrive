@@ -333,7 +333,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
         normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.22, 0.0, rip.y * 0.22, 0.0)).xyz);
       }`,
     emissive: /* glsl */ `
-      totalEmissiveRadiance += wGlow;
+      totalEmissiveRadiance += wGlow * uPulse;
       if (uRefl > 0.0 && wDamp > 0.02 && dist < 110.0) {
         float up = clamp((cameraPosition.y - vNlP.y) / dist, 0.0, 1.0);
         float amount = uRefl * wDamp * (0.02 + 0.98 * pow(1.0 - up, 5.0)) * mix(0.42, 0.92, wPud) * smoothstep(110.0, 70.0, dist);

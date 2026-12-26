@@ -17,6 +17,8 @@ export class CameraRig {
   /** 1 when the driver sits on the right. */
   seat: 1 | -1 = -1;
   reducedMotion = false;
+  /** 0 to 1 in OVERDRIVE. */
+  over = 0;
   private x = 0;
   private look = 0;
   private fov = TUNING.camera.fovMin;
@@ -108,7 +110,7 @@ export class CameraRig {
     const C = TUNING.camera;
     const tall = this.portrait;
     this.setFov(
-      lerp(C.fovMin, C.fovMax, Math.pow(pace, 1.1) * (motion < 1 ? 0.35 : 1)) + this.kick * C.nitroFov * motion + (tall ? C.portraitFov : 0), dt);
+      lerp(C.fovMin, C.fovMax, Math.pow(pace, 1.1) * (motion < 1 ? 0.35 : 1)) + (this.kick * C.nitroFov + this.over * C.overFov) * motion + (tall ? C.portraitFov : 0), dt);
     const height = C.height + (tall ? C.portraitHeight : 0);
     // Acceleration lets the car pull away, braking brings it back.
     const dist = C.distance + (tall ? C.portraitDistance : 0) - C.dollyIn * pace + this.surge * C.surge * motion + this.kick * 0.5 * motion;
@@ -134,7 +136,7 @@ export class CameraRig {
     const pitch = lerp(p.prevPitch, p.pitch, alpha);
     const heave = lerp(p.prevHeave, p.heave, alpha);
     const base = (cockpit ? 62 : 68) + (this.portrait ? (cockpit ? 14 : 12) : 0);
-    this.setFov(base + (pace * 14 + this.kick * C.nitroFov) * (motion < 1 ? 0.35 : 1), dt);
+    this.setFov(base + (pace * 14 + this.kick * C.nitroFov + this.over * C.overFov) * (motion < 1 ? 0.35 : 1), dt);
     const shake = C.hoodShake * (cockpit ? 0.55 : 1);
     const buzz = (0.12 + pace * 0.5) * motion;
     const jx = this.jit(71, 47.3) * amp * shake;

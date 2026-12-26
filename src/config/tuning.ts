@@ -87,6 +87,14 @@ export const TUNING = {
     comboWindowStart: 3.0,
     comboWindowEnd: 1.8,
   },
+  overdrive: {
+    seconds: 8,
+    /** Each near miss buys this much more, never beyond the full time. */
+    extend: 1.6, // s
+    multiplier: 2,
+    /** Afterwards the combo falls back to this, so the next one has to be earned. */
+    comboAfter: 6,
+  },
   collision: {
     hitboxScale: 0.88,
     /** Front contact that overlaps less than this is a clip, not a crash. */
@@ -143,6 +151,7 @@ export const TUNING = {
     fovMin: 60,
     fovMax: 84,
     nitroFov: 7,
+    overFov: 5,
     height: 2.35,
     distance: 6.5,
     dollyIn: 0.7, // m closer at top speed, so the car keeps its size

@@ -155,6 +155,35 @@ describe('combo', () => {
     expect(s.combo).toBe(1);
     expect(from).toBe(2);
   });
+  it('OVERDRIVE starts at x10, doubles the score, lives on near misses and falls back to x6', () => {
+    const s = new Scoring();
+    const log: boolean[] = [];
+    const sink = { ...NULL_SINK, overdrive: (on: boolean) => void log.push(on) };
+    for (let i = 0; i < 9; i++) s.nearMiss(0.5, false, 1, sink);
+    expect(log).toEqual([true]);
+    const before = s.score;
+    s.step(1 / 60, 10, 200, false, sink);
+    expect(s.score - before).toBeCloseTo(10 * 10 * 2);
+    for (let i = 0; i < 60 * 7; i++) s.step(1 / 60, 1, 200, false, sink);
+    // The combo cannot run out while it lasts, and a near miss buys more time.
+    expect(s.combo).toBe(10);
+    s.nearMiss(0.5, false, 1, sink);
+    for (let i = 0; i < 90; i++) s.step(1 / 60, 1, 200, false, sink);
+    expect(s.overdrive).toBe(true);
+    for (let i = 0; i < 90; i++) s.step(1 / 60, 1, 200, false, sink);
+    expect(log).toEqual([true, false]);
+    expect(s.combo).toBe(6);
+    expect(s.overdrives).toBe(1);
+  });
+  it('a touch ends OVERDRIVE at once', () => {
+    const s = new Scoring();
+    const log: string[] = [];
+    const sink = { ...NULL_SINK, overdrive: (on: boolean) => void log.push(`over ${on}`), comboBreak: (_r: string, f: number) => void log.push(`lost ${f}`) };
+    for (let i = 0; i < 9; i++) s.nearMiss(0.5, false, 1, sink);
+    s.breakCombo('scrape', sink);
+    expect(log).toEqual(['over true', 'over false', 'lost 10']);
+    expect(s.overdrive).toBe(false);
+  });
   it('a player who drives close can reach x10', () => {
     let reached = 0;
     for (let seed = 1; seed <= 6; seed++) {

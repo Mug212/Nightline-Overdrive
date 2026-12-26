@@ -27,6 +27,8 @@ export class Atmosphere {
   readonly low = new Color();
   readonly glow = new Color();
   readonly sunCol = new Color();
+  /** Street lamps, before the music gets to them. */
+  readonly lamp = new Color();
   readonly sunDir = new Vector3();
   readonly look: WeatherLook = { ...WEATHER.rain };
   /** 0 to 1. */
@@ -129,6 +131,6 @@ export class Atmosphere {
     world.uRain.value = L.rain;
     world.uSunHard.value = smoothstep((L.sun - 0.12) / 0.5);
     // The eye takes the brightest thing for white, and under snow that is the ground.
-    world.uLampCol.value.setRGB(1, lerp(0.6, 0.77, L.snow), lerp(0.28, 0.55, L.snow));
+    this.lamp.setRGB(1, lerp(0.6, 0.77, L.snow), lerp(0.28, 0.55, L.snow));
   }
 }

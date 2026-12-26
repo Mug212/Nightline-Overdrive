@@ -103,6 +103,8 @@ const en = {
   volume: 'Volume',
   engineVolume: 'Engine',
   effectsVolume: 'Road and effects',
+  musicVolume: 'Music',
+  overdrive: 'Overdrive',
   view: 'Camera',
   side: 'Drive on the',
   side_auto: 'Local side',

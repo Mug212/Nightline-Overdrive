@@ -3,7 +3,7 @@ import { NEEDED, RECIPES } from '../../src/audio/recipes';
 
 const RUNNING = /^(on|off)\d|^(air|road|rain|squeal|jet|rotor)$/;
 /** Horns are held down, so they repeat too. */
-const LOOPS = /^horn/;
+const LOOPS = /^(horn|pad$|bass$|drums$|arp$|lead$|over$)/;
 
 it('needs only the running sounds before the car can be heard', () => {
   expect(RECIPES.slice(0, NEEDED).every(([n]) => RUNNING.test(n))).toBe(true);

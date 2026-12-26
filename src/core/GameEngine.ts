@@ -20,6 +20,7 @@ import { t } from '../ui/i18n';
 import { skyIcon } from '../ui/icons';
 import { Screens } from '../ui/Screens';
 import type { PlaceInfo } from '../ui/WeatherPanel';
+import { damp } from './math';
 import { EventBus, type PauseReason } from './events';
 import { FixedStep, MAX_FRAME } from './FixedStep';
 import { Pace } from './Pace';
@@ -69,6 +70,7 @@ export class GameEngine {
   /** Kinds of picture whose cost is known. */
   private timed = new Map<string, { cost: number; scale: number; rough: boolean }>();
   private pace = new Pace();
+  private rhythm = { beat: 0, dropped: true };
   private asked = 0;
   /** The menu had to open before the shaders were ready, so it runs in Low for the moment. */
   private hurried = false;
@@ -514,12 +516,30 @@ export class GameEngine {
   private renderFrame(dt: number, now: number): void {
     this.dirty = false;
     const state = this.fsm.state;
+    this.beat(dt, state);
     this.render.draw(this.sim, this.alpha, dt, state === 'MENU');
     this.render.backlog.add(now);
     if (state === 'COUNTDOWN' || state === 'DRIVING' || state === 'CRASH') {
       this.render.carAnchor(this.sim, this.alpha, this.anchor);
       this.hud.update(this.sim, this.anchor, now);
     }
+  }
+
+  /** In OVERDRIVE the lights follow the music, which strikes on a beat of its own a moment after the tenth near miss. */
+  private beat(dt: number, state: BaseState): void {
+    const { render, rhythm, sim } = this;
+    const on = state === 'DRIVING' && sim.scoring.overdrive;
+    if (!on && render.over < 0.004) {
+      if (render.over > 0) this.hud.glow(0);
+      render.over = 0;
+      return;
+    }
+    this.sound.pulse(rhythm);
+    const s = this.store.data.settings;
+    // About two beats a second, below the three flashes that are safe. Steady for those who asked for no flashing.
+    render.beat = s.calmLights ? 0.4 : rhythm.beat;
+    render.over = damp(render.over, on && rhythm.dropped ? 1 : 0, on ? 16 : 4, dt);
+    this.hud.glow(render.over * (0.35 + 0.65 * render.beat));
   }
 
   /** Dev and tests: run n steps at once without waiting for the clock. */
@@ -550,6 +570,7 @@ export class GameEngine {
       gear: (gear, up) => send('gear', { gear, up }),
       nitro: (on) => send('nitro', { on }),
       drift: (on) => send('drift', { on }),
+      overdrive: (on) => send('overdrive', { on }),
     };
   }
 
@@ -573,6 +594,10 @@ export class GameEngine {
     bus.on('nitro', (e) => {
       hud.nitro(e.on);
       if (e.on) this.buzz(20);
+    });
+    bus.on('overdrive', (e) => {
+      hud.overdrive(e.on);
+      if (e.on) this.buzz(60);
     });
     bus.on('crash', () => {
       render.crashFx(sim);

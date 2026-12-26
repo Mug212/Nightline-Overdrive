@@ -16,10 +16,10 @@ const SR = 24000;
 const SLICE = 2000;
 const TAU = Math.PI * 2;
 
-const blank = (seconds: number, ch: number, sr = SR): Clip => ({ sr, ch: Array.from({ length: ch }, () => new Float32Array(Math.round(seconds * sr))) });
+export const blank = (seconds: number, ch: number, sr = SR): Clip => ({ sr, ch: Array.from({ length: ch }, () => new Float32Array(Math.round(seconds * sr))) });
 
 /** Scales to a given loudness, then rounds off any peak that is left. */
-const level = (c: Clip, rms: number): Clip => {
+export const level = (c: Clip, rms: number): Clip => {
   let sum = 0, n = 0;
   for (const d of c.ch) {
     n += d.length;
@@ -30,7 +30,7 @@ const level = (c: Clip, rms: number): Clip => {
   return c;
 };
 
-const peak = (c: Clip, to = 0.9): Clip => {
+export const peak = (c: Clip, to = 0.9): Clip => {
   let m = 1e-6;
   for (const d of c.ch) for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]!));
   for (const d of c.ch) for (let i = 0; i < d.length; i++) d[i]! *= to / m;
@@ -38,7 +38,7 @@ const peak = (c: Clip, to = 0.9): Clip => {
 };
 
 /** Two-pole filter, stable at any cutoff. Returns the band output and keeps the low one, to avoid allocation. */
-class Svf {
+export class Svf {
   low = 0;
   band = 0;
   private x1 = 0;

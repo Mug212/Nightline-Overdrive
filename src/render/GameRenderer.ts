@@ -78,6 +78,9 @@ export class GameRenderer {
   private pixel = new Uint8Array(4);
   private anchor = new Vector3();
   private sprayT = 0;
+  /** OVERDRIVE: how much of it shows, 0 to 1, and how hard the beat is hitting. Set before each frame. */
+  over = 0;
+  beat = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     // Ask for the context ourselves, so a missing WebGL2 is a clear signal and not a thrown string.
@@ -308,6 +311,9 @@ export class GameRenderer {
     const { air, sun } = this;
     const moving = air.changing;
     air.update(dt);
+    output.uOver.value = this.over;
+    world.uPulse.value = 1 + this.over * (0.1 + 1.3 * this.beat);
+    world.uLampCol.value.copy(air.lamp).multiplyScalar(world.uPulse.value);
     this.lightning.update(dt, air.look.thunder);
     this.sky.setHeading(headingAt(s));
     this.sky.update();
@@ -377,6 +383,8 @@ export class GameRenderer {
     this.updateSky(dt, s);
     this.clearSun(onMenu, x);
     this.glows.begin();
+    this.cars.stretch = camera.reducedMotion ? 0 : this.over;
+    camera.over = this.over;
     this.cars.update(p, sim.traffic.cars, alpha, this.time, dt);
     this.lampGlows(s);
     this.jets.update(p.nitroOn && !p.crashed, dt);
@@ -434,11 +442,12 @@ export class GameRenderer {
   private lampGlows(s: number): void {
     const night = world.uNight.value;
     if (night < 0.03) return;
-    const size = 1.9 + Math.min(4, world.uFogD.value * 420);
+    const beat = world.uPulse.value;
+    const size = (1.9 + Math.min(4, world.uFogD.value * 420)) * (0.6 + 0.4 * beat);
     const first = Math.floor((s - 20) / LAMP_SPACING);
     for (let k = first; k < first + 15; k++) {
       const side = k % 2 === 0 ? 1 : -1;
-      this.glows.add(side * LAMP_X, LAMP_Y + 0.06, s - (k + 0.5) * LAMP_SPACING, 1, 0.58, 0.24, size, 0.75 * night);
+      this.glows.add(side * LAMP_X, LAMP_Y + 0.06, s - (k + 0.5) * LAMP_SPACING, 1, 0.58, 0.24, size, 0.75 * night * beat);
     }
   }
 

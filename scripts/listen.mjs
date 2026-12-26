@@ -1,26 +1,37 @@
-// Records a drive without speakers and measures the mix. Usage: node scripts/listen.mjs [seconds]
+// Records a drive without speakers and measures the mix. Usage: node scripts/listen.mjs [seconds] [song|alone]
+// song climbs to OVERDRIVE and crashes. alone is the same with the engine and the road turned off.
 // Writes .shots/drive.wav to listen to, and .shots/drive.png: loudness on top, spectrogram below.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { play } from './lib.mjs';
 
-const T = Number(process.argv[2] ?? 32);
+const T = Number(process.argv[2] ?? 32), mode = process.argv[3] ?? '';
+const file = mode ? `drive-${mode}` : 'drive';
 await play({ width: 1400, height: 560, limit: 170 }, async (page) => {
-const out = await page.evaluate(async (T) => {
+const out = await page.evaluate(async ([T, mode]) => {
   const g = window.__NIGHTLINE__, E = g.engine;
   const { Sound } = await import('/src/audio/Sound.ts');
   E.tick = () => {};
   const SR = 44100, ctx = new OfflineAudioContext(2, SR * T, SR);
   Object.defineProperty(ctx, 'state', { get: () => 'running' });
   const errs = [], log = [], settings = E.store.data.settings;
+  if (mode === 'alone') Object.assign(settings, { engineVolume: 0, effectsVolume: 0 });
+  if (mode === 'engine') settings.musicVolume = 0;
   const snd = new Sound(settings, (e) => errs.push(String(e?.stack ?? e)), () => ctx);
   while (!snd.build(50));
   snd.wire(E.bus);
   snd.unlock();
   const say = (t, m) => log.push([+t.toFixed(2), m]);
   let now = 0;
-  for (const k of ['nearMiss', 'scrape', 'crash', 'nitro', 'gear', 'drift', 'thunder', 'bump']) E.bus.on(k, (e) => say(now, k + (k === 'gear' ? e.gear : k === 'nitro' ? (e.on ? '+' : '-') : '')));
+  for (const k of ['nearMiss', 'scrape', 'crash', 'nitro', 'overdrive', 'gear', 'drift', 'thunder', 'bump']) E.bus.on(k, (e) => say(now, k + (k === 'gear' ? e.gear : k === 'nitro' || k === 'overdrive' ? (e.on ? '+' : '-') : '')));
   g.weather('clear', 38); g.view('chase'); g.seed(7); g.difficulty(0.6); g.bot(true); g.start(1500);
-  const plan = [
+  const close = () => { const s = E.sim; s.scoring.nearMiss(0.5, false, 1, s.sink); };
+  const plan = mode ? [
+    [0, 'menu', () => E.fsm.go('MENU')],
+    [3, 'run', () => { E.fsm.go('COUNTDOWN'); E.fsm.go('DRIVING'); }],
+    ...Array.from({ length: 9 }, (_, i) => [4 + i * 1.3, `x${i + 2}`, close]),
+    [25, 'scrape', () => { E.sim.scoring.breakCombo('scrape', E.sim.sink); E.bus.emit('scrape', { side: 1, hard: true, barrier: false }); }],
+    [28, 'crash', () => { g.bot(false); E.sim.scoring.breakCombo('crash', E.sim.sink); E.bus.emit('crash', { impactKmh: 300, oncoming: true, kind: 'sedan' }); E.sim.player.crashed = true; }],
+  ] : [
     [0, 'menu', () => E.fsm.go('MENU')],
     [3, 'run', () => { E.fsm.go('COUNTDOWN'); E.fsm.go('DRIVING'); }],
     [T * 0.42, 'cockpit', () => E.setView('cockpit')],
@@ -36,7 +47,7 @@ const out = await page.evaluate(async (T) => {
       now = k / 60;
       while (plan.length && now >= plan[0][0]) { const [, name, go] = plan.shift(); say(now, '#' + name); go(); }
       // Now and then a car is moved right beside our line, half a second before it is passed.
-      if (k % 80 === 0 && E.fsm.state === 'DRIVING' && !E.sim.player.crashed) aim = 60;
+      if (!mode && k % 80 === 0 && E.fsm.state === 'DRIVING' && !E.sim.player.crashed) aim = 60;
       if (aim-- > 0) {
         const p = E.sim.player, c = E.sim.traffic.cars.find((c) => c.active && c.s > p.s && (c.s - p.s) / (p.v - c.v * c.dir) < 0.4);
         if (c) { c.d = c.prevD = p.d + (k % 160 ? 1 : -1) * (c.halfW + p.halfW + 0.6); aim = 0; }
@@ -85,13 +96,13 @@ const out = await page.evaluate(async (T) => {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return { peak, bad, clip, loud, errs: errs.slice(0, 3), log, cost: cost / steps, wav: btoa(bin) };
-}, T);
+}, [T, mode]);
 mkdirSync('.shots', { recursive: true });
-await page.screenshot({ path: '.shots/drive.png' });
+await page.screenshot({ path: `.shots/${file}.png` });
 const data = Buffer.from(out.wav, 'base64'), head = Buffer.alloc(44);
 head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22);
 head.writeUInt32LE(44100, 24); head.writeUInt32LE(44100 * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
-writeFileSync('.shots/drive.wav', Buffer.concat([head, data]));
+writeFileSync(`.shots/${file}.wav`, Buffer.concat([head, data]));
 delete out.wav;
 console.log(`peak ${out.peak.toFixed(2)} clipped ${out.clip} bad ${out.bad} update ${out.cost.toFixed(3)} ms`, out.errs);
 console.log('dB per half second', out.loud.join(' '));

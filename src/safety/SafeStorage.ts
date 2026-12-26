@@ -36,6 +36,7 @@ export interface Settings {
   volume: number;
   engineVolume: number;
   effectsVolume: number;
+  musicVolume: number;
 }
 
 export const SAVE_VERSION = 1;
@@ -46,7 +47,7 @@ export const defaultSave = (): SaveData => ({
   runs: 0,
   settings: {
     touch: 'slide', autoThrottle: true, quality: 'auto', reducedMotion: false, haptics: true, calmLights: false,
-    weather: 'live', view: 'chase', side: 'auto', volume: 0.8, engineVolume: 0.8, effectsVolume: 0.9,
+    weather: 'live', view: 'chase', side: 'auto', volume: 0.8, engineVolume: 0.8, effectsVolume: 0.9, musicVolume: 0.75,
   },
   where: { place: null, cache: null },
 });
@@ -94,6 +95,7 @@ export const parseSave = (raw: string | null): SaveData => {
       volume: share(s.volume, base.settings.volume),
       engineVolume: share(s.engineVolume, base.settings.engineVolume),
       effectsVolume: share(s.effectsVolume, base.settings.effectsVolume),
+      musicVolume: share(s.musicVolume, base.settings.musicVolume),
     },
     where: parseSavedPlace(data.where),
   };

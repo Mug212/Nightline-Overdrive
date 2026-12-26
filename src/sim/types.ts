@@ -59,6 +59,7 @@ export interface SimSink {
   gear(gear: number, up: boolean): void;
   nitro(on: boolean): void;
   drift(on: boolean): void;
+  overdrive(on: boolean): void;
 }
 
 const noop = (): void => {};
@@ -71,4 +72,5 @@ export const NULL_SINK: SimSink = {
   gear: noop,
   nitro: noop,
   drift: noop,
+  overdrive: noop,
 };

@@ -36,6 +36,7 @@ export interface GameEvents {
   gear: { gear: number; up: boolean };
   nitro: { on: boolean };
   drift: { on: boolean };
+  overdrive: { on: boolean };
   view: { view: ViewSetting };
   weather: { kind: WeatherKind };
   thunder: { km: number };
