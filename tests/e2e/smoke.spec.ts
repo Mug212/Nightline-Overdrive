@@ -2,19 +2,21 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockHosts } from './hosts';
 
 interface Hook {
-  engine: { render: { clock(sim: unknown): number }; quality: { configure(setting: string, detected: string, dpr: number): void }; sim: { player: { d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
+  engine: { render: { clock(sim: unknown): number }; quality: { configure(setting: string, detected: string, dpr: number): void }; garage: { own: { credits: number; car: string; cars: string[] } }; sim: { player: { car: { id: string }; d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
   state(): { state: string; overlay: string };
   seed(n: number): void;
   difficulty(n?: number): void;
   bot(on: boolean): void;
   play(): void;
   step(n: number): void;
+  warmed(): boolean;
   counters(): Record<string, number>;
   log: { list(): { level: string; message: string }[] };
   loseContext(ms: number): void;
   sound(): { state: string; missing: number; running: boolean; worker: boolean };
   weather(kind: string, sunDeg: number): void;
   view(v: string): void;
+  credits(n: number): void;
 }
 declare global {
   interface Window {
@@ -45,6 +47,8 @@ const boot = async (page: Page): Promise<string[]> => {
   await waitState(page, 'MENU');
   return errors;
 };
+/** Counting what is on the graphics card makes sense only once everything has been put there. */
+const warmed = (page: Page): Promise<unknown> => page.waitForFunction(() => window.__NIGHTLINE__.warmed());
 const startRun = async (page: Page, seed = 11): Promise<void> => {
   await page.evaluate((s) => window.__NIGHTLINE__.seed(s), seed);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -89,7 +93,7 @@ for (const s of SIZES) {
     const errors = await boot(page);
     await fullRun(page);
     // Nothing important may fall outside the frame.
-    for (const name of ['Drive again', 'Menu']) {
+    for (const name of ['Drive again', 'Garage', 'Menu']) {
       const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(s.height);
@@ -133,6 +137,69 @@ test('every screen opens and closes', async ({ page }) => {
   await waitState(page, 'MENU');
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByLabel('Graphics quality')).toHaveValue('low');
+  expect(errors).toEqual([]);
+});
+
+test('a run earns credits, credits buy a car, and a reload keeps it', async ({ page }) => {
+  const errors = await boot(page);
+  await fullRun(page);
+  const own = (): Promise<{ credits: number; car: string; cars: string[] }> => page.evaluate(() => window.__NIGHTLINE__.engine.garage.own);
+  const earned = (await own()).credits;
+  expect(earned).toBeGreaterThan(20);
+  await expect(page.locator('.pay b')).toHaveText(`+${earned.toLocaleString('en-US')}`);
+  await expect(page.locator('.goal')).toContainText('Drift GT');
+  await page.getByRole('button', { name: 'Garage' }).click();
+  await waitState(page, 'MENU');
+  const go = page.locator('.bay footer button');
+  // Too expensive: it can be looked at, not bought, and the big button drives the car that is owned.
+  await page.getByRole('button', { name: /^Drift GT/ }).click();
+  await expect(page.locator('.say')).toContainText('more credits');
+  await expect(go).toHaveText('Drive Street Coupe');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__NIGHTLINE__.credits(12_000));
+  await page.getByRole('button', { name: /^Garage/ }).click();
+  await page.getByRole('button', { name: /^Drift GT/ }).click();
+  await go.click();
+  await expect(page.locator('.say')).toHaveText('The Drift GT is yours');
+  await page.getByRole('tab', { name: 'Style' }).click();
+  await page.getByRole('button', { name: 'Racing blue, 900 credits' }).click();
+  await go.click();
+  // Tried on, not paid for, so it comes off again.
+  await page.getByRole('button', { name: 'Lime, 900 credits' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  expect(await own()).toMatchObject({ credits: 1100, car: 'drift', looks: { drift: { paint: 'blue' }, coupe: { paint: 'red' } } });
+  await page.reload();
+  await waitState(page, 'MENU');
+  expect(await own()).toMatchObject({ credits: 1100, car: 'drift', cars: ['coupe', 'drift'] });
+  await startRun(page);
+  expect(await page.evaluate(() => window.__NIGHTLINE__.engine.sim.player.car.id)).toBe('drift');
+  expect(errors).toEqual([]);
+  expect(await logged(page)).toEqual([]);
+});
+
+test('looking at every car and rim leaves nothing behind in the graphics card', async ({ page }) => {
+  const errors = await boot(page);
+  await warmed(page);
+  await page.getByRole('button', { name: /^Garage/ }).click();
+  const round = async (): Promise<Record<string, number>> => {
+    for (const car of ['drift', 'track', 'hyper', 'coupe']) await page.locator(`[data-car=${car}]`).click();
+    await page.getByRole('tab', { name: 'Style' }).click();
+    for (const rim of ['mesh10', 'white3', 'twin5']) await page.locator(`[data-kind=rims][data-id=${rim}]`).click();
+    await page.getByRole('tab', { name: 'Cars' }).click();
+    await page.waitForTimeout(400);
+    return page.evaluate(() => window.__NIGHTLINE__.counters());
+  };
+  const a = await round();
+  await round();
+  const b = await round();
+  expect(b.geometries).toBe(a.geometries);
+  expect(b.programs).toBe(a.programs);
+  // Turning the car by hand and by key.
+  await page.mouse.move(1000, 400);
+  await page.mouse.down();
+  await page.mouse.move(700, 420, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('[data-car=coupe]').press('ArrowLeft');
   expect(errors).toEqual([]);
 });
 
@@ -358,6 +425,7 @@ test('shows a helpful card without WebGL2', async ({ page }) => {
 
 test('memory stays flat over ten minutes, inside the draw budget of Medium', async ({ page }) => {
   await boot(page);
+  await warmed(page);
   await startRun(page);
   const r = await page.evaluate(async () => {
     const n = window.__NIGHTLINE__;

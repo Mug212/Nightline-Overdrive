@@ -3,10 +3,10 @@
 ## Phase checklist
 
 - [x] **Phase 1: Feel.** Built and shown. The verdict: "feel is not that good", "looks very basic", make it harder, more realistic, with live weather and more camera views. The rework below is the answer
-- [ ] **Phase 2: One beautiful kilometre.** Built. **Waiting for the user to approve the pictures**
-- [ ] **Phase 3: Sound and OVERDRIVE.** Sound effects, engine and slipstream are built early. Still missing: music, combo escalation, OVERDRIVE, named near misses, the Director
-- [ ] **Phase 4: World.** Built early: six weathers, sun and moon, five districts, live location, road signs, drive side by country, four cameras. Still missing: tunnel, more player cars, look-back and photo cameras
-- [ ] **Phase 5: Game.** Gate: first load to buying a car without explanation
+- [x] **Phase 2: One beautiful kilometre.** Approved by the user on 2026-12-26, with one correction: in the cockpit the turning wheel hid the road. Fixed
+- [ ] **Phase 3: Sound and OVERDRIVE.** Built: music in layers that follow the combo, near-miss notes in key and on the beat, OVERDRIVE at x10. **Waiting for the user to listen.** Still missing: named near misses, Slingshot, the Director
+- [ ] **Phase 4: World.** Built early: six weathers, sun and moon, five districts, live location, road signs, drive side by country, four cameras. Four player cars. Still missing: tunnel, look-back and photo cameras
+- [ ] **Phase 5: Game.** Built: Night Credits, four cars, garage with Cars and Style, pay and next goal on the results screen. **Gate waits for a person:** first load to buying a car without explanation. Still missing: missions, gems, the shop with its test checkout
 - [ ] **Phase 6: Ship.** Gate: everything in SPEC section 14
 - [ ] **Phase 7: Second wave.** One at a time, order chosen by the user
 
@@ -21,15 +21,20 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | Start to menu | under 10 s | 3 to 7 s on a quiet PC, over 45 s when it is out of memory |
 | Triangles, Low | 120k | up to 113k, enforced by test |
 | Triangles and calls, Medium | 300k, 150 | enforced by test from the chase camera. Cockpit in the rain: 281k seen in `perf.mjs`, not enforced |
-| JS, gzipped | 500 KB | 256 KB |
+| JS, gzipped | 500 KB | 271 KB |
+| First new car | about 20 minutes | 14 to 26 minutes, all four cars after 5 to 7 hours. Worked out with a bot that drives like a typical player, enforced by test |
+| Memory of the test browser | flat | about 0.8 GB, half of it for graphics, flat over ten tests in a row |
 | Restart | under 1 s | 0.5 s rolling start, enforced by test |
-| Memory over 10 minutes | flat | geometries, textures and programs unchanged, enforced by test |
+| Memory over 10 minutes | flat | geometries, textures and programs unchanged, enforced by test. Also flat over 22 minutes by hand, and after trying on every car and rim |
 
 ## Known weak spots
 
 - When the PC is nearly out of memory or another program uses the graphics chip, single pauses of about a second can still happen, and the start can take over 45 s.
 - High, chosen by hand, runs at 21 to 27 pictures a second on the Intel chip. The settings screen says so. Auto stays on Medium there.
-- Nobody has listened to the sound yet. It is only measured: no clipping, no broken samples, clean loop seams.
+- Pauses of 0.2 to 1 s showed up in 4 of 12 scenes in two runs of `perf.mjs` on 2026-12-26, in a different scene each time. A third run of 56 s in the cockpit had none. The PC had 1.3 GB free, which is the likely cause, but it is not proven.
+- Nobody has listened to the sound or the music yet. They are only measured: no clipping, no broken samples, clean loop seams, four engines equally loud and different in tone.
+- A gamepad cannot move through the garage. It can only go back.
+- Two browser tests at once need more memory than this PC has free. Pages then crash. Use `--workers=1`.
 - No real phone, no iPhone, no Firefox and no gamepad has been tried.
 - The weather comes from Open-Meteo's free service. That is fine for testing, but not for a site with ads (see `examples/weather-proxy`).
 
@@ -74,3 +79,10 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | 2026-12-26 | No sharp sun glint on anything under closed cloud | There is no sun disc to mirror |
 | 2026-12-26 | On an upright phone the news banner sits below the car | At the top it hid oncoming traffic |
 | 2026-12-26 | A site with strict host rules must allow `api.bigdatacloud.net` and `api-bdc.io` | The address service redirects browsers to the second one |
+| 2026-12-26 | The wheel turns at most 25 degrees in the cockpit, and the pillar is slimmer | The user: it hides the front view while turning |
+| 2026-12-26 | The garage is the street itself with the road closed, not a separate room | No loading, and the car is seen in the light it is driven in. A lamp above it keeps it readable in shade and at night |
+| 2026-12-26 | Four cars with their own bodies, engines and handling. Prices 0, 10,000, 50,000 and 120,000 | Each has a trade-off, so the dearest is not simply the best |
+| 2026-12-26 | A tap in the garage shows a car or look at once. Only the big button spends | No accidental purchase |
+| 2026-12-26 | The garage has two tabs, Cars and Style. No empty Shop or Missions tab | No dead buttons |
+| 2026-12-26 | Results on a phone held sideways use two columns | Pay and next goal pushed the buttons off a 360-pixel-high screen |
+| 2026-12-26 | Tests that count shapes on the graphics card wait until the game has prepared them all | A slow start opens the menu before that, by design, and the test took late uploads for a leak |

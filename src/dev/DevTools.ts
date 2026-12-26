@@ -46,6 +46,7 @@ export const installDevTools = (engine: GameEngine): void => {
     play: () => engine.play(),
     step: (n: number) => engine.advance(n),
     sound: () => engine.sound.info,
+    warmed: () => engine.warmed,
     counters: () => ({
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,

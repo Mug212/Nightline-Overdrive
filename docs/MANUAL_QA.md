@@ -4,16 +4,28 @@ Things automated tests cannot confirm. Everything here is **untested** until som
 
 ## Sound (nobody has listened to it yet)
 
-- [ ] The engine sounds like one V8 climbing through the gears, without steps, whine or a buzz
+- [ ] The Street Coupe sounds like one V8 climbing through the gears, without steps, whine or a buzz
+- [ ] The other three engines sound like different cars: a six, a four and a twelve
+- [ ] The music grows with the combo, does not tire after ten minutes, and sits below the engine
+- [ ] Near-miss notes feel on the beat, and OVERDRIVE at x10 feels like a reward
 - [ ] Rain, wind, tyres, passing cars, horns, scrape, crash and thunder are believable and in balance
 - [ ] Cockpit is muffled, bonnet is loud, helicopter has the rotor on top
 - [ ] No click when pausing, resuming, or switching tabs. Phone in silent mode behaves as expected
+
+## Garage and money
+
+- [ ] Someone who has never seen the game gets from the first load to buying a car with no explanation. This is the gate of Phase 5
+- [ ] The first new car after about 20 minutes feels earned, not slow
+- [ ] On a phone: dragging turns the car, lists scroll, and the plate can be typed with the keyboard open
+- [ ] Each of the four cars feels different to drive
+- [ ] Gamepad: B leaves the garage. Moving through it with a gamepad is not built
 
 ## Live weather and cameras
 
 - [ ] The menu names your city, and its weather and daylight match what is outside
 - [ ] "Use my exact city" asks for permission, and refusing it leaves everything working
 - [ ] Traffic drives on the correct side for your country
+- [ ] In the cockpit the road stays visible with the wheel hard over, in all four cars
 - [ ] The cockpit does not cause motion sickness after ten minutes. Try it with Reduced motion as well
 - [ ] On a laptop with two graphics chips, Windows Settings > Display > Graphics > browser > High performance gives a sharper picture
 - [ ] No pauses of about a second during a 3-minute run with other programs closed

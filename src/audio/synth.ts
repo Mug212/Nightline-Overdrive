@@ -84,9 +84,9 @@ const ENGINES: Record<EngineKind, EngineSound> = {
   // Straight six: each pipe beats evenly, so it hums low down and howls at the top.
   six: { fire: [0, 1, 0, 1, 0, 1], pipe: 1.16, rasp: 0.8, open: 0.82 },
   // Four cylinders into short race pipes: a flat, hard bark.
-  four: { fire: [0, 1, 1, 0], pipe: 0.74, rasp: 1.45, open: 1.5 },
+  four: { fire: [0, 1, 1, 0], pipe: 0.7, rasp: 2.2, open: 1.8 },
   // Twelve small, close pulses melt into a scream.
-  twelve: { fire: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], pipe: 0.62, rasp: 1.15, open: 1.35 },
+  twelve: { fire: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], pipe: 0.62, rasp: 1.15, open: 1.25 },
 };
 /** Engine speeds that get a recording of their own. Everything between is a blend of two. */
 export const ENGINE_RPM = [950, 2100, 3300, 4600, 6000, 7400, 8800];
@@ -132,7 +132,7 @@ export function* engineLoop(rpm: number, load: number, seed: number, kind: Engin
   const p1 = d1.map((d) => new Float32Array(d)), p2 = d2.map((d) => new Float32Array(d));
   const s1 = [0, 0], s2 = [0, 0], hp = [0, 0], last = [0, 0], mu = [0, 0], mu2 = [0, 0];
   const drive = lerp(0.55, 1.15, load), rough = lerp(0.1, 0.2, load), steep = rasp * lerp(0.5, 7, load) * lerp(0.7, 1.15, rpm / 8800);
-  const soft = 1 - Math.exp((-TAU * open * lerp(900, 5200, load) * lerp(0.7, 1.35, rpm / 8800)) / SR), bright = lerp(0.05, 0.5, load);
+  const soft = 1 - Math.exp((-TAU * open * lerp(900, 5200, load) * lerp(0.7, 1.35, rpm / 8800)) / SR), bright = Math.min(0.9, open * lerp(0.05, 0.5, load));
   const breath = new Svf().set(230 + rpm * 0.034, 2.2);
   // Twice round: the first lap lets the pipes ring up, so the second one joins onto itself.
   for (let i = 0, j = 0; i < n * 2; i++, j = i % n) {

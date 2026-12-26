@@ -13,7 +13,7 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 | `npm run typecheck` | Strict TypeScript check |
 | `npm test` | Vitest: logic, handling targets, fairness |
 | `npm run test:fair` | Only the 1,000-seed fairness proof |
-| `npm run test:e2e` | Playwright smoke tests |
+| `npm run test:e2e` | Playwright smoke tests. Add `-- --workers=1` when less than 2 GB of memory is free |
 | `npm run build:web` | Website build into `dist/web` |
 | `npm run build:single` | One self-contained `dist/single/nightline.html` |
 | `npm run build:playtest` | Single file with the tuning panel included, for phone playtests |
@@ -48,11 +48,13 @@ Priority order: never crashes > driving feel > art direction > mid-range Android
 
 All of these use `scripts/lib.mjs`, which always closes its browser. Pictures go to `.shots/`. Run one at a time: they share the graphics chip.
 
-- `node scripts/sheet.mjs car|tails|traffic|chase|snow|bus|cockpit|views|docks [quality]`: contact sheet of many scenes
+- `node scripts/sheet.mjs car|heroes|backs|ours|seats|tails|traffic|chase|snow|bus|cockpit|views|docks [quality]`: contact sheet of many scenes
 - `node scripts/shots.mjs wide|tall|side [quality] [regex]`: store pictures for a computer and for a phone upright and sideways. Two or three per run when memory is short
 - `node scripts/ui.mjs [regex]`: every screen at three window sizes
 - `W=1536 H=730 DPR=1.25 node scripts/perf.mjs auto`: frame rates on this computer
-- `node scripts/listen.mjs`: records a drive to a WAV file with a spectrogram
+- `node scripts/garage.mjs desk|tall|wide`: buys, tries on, drives, and prints the save
+- `node scripts/turn.mjs`: the cockpit with the wheel hard over. `node scripts/over.mjs`: OVERDRIVE
+- `node scripts/listen.mjs [seconds] [song|alone|engine] [coupe|drift|track|hyper]`: records a drive to a WAV file with a spectrogram
 
 ## Budgets
 

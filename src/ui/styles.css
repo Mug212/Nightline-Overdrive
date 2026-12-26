@@ -190,7 +190,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
 .toGarage .price { display: flex; gap: 0.28em; font-size: 14px; color: var(--dim); }
 .toGarage.ready { border-color: var(--lime); }
 .toGarage.ready > .icon { color: var(--lime); }
-.results .pay b { font: 600 30px/1 var(--num); }
+.results .pay b { display: flex; align-items: center; gap: 0.15em; font: 600 30px/1 var(--num); }
 .results .pay small { display: block; margin-top: 5px; font: 400 14px/1.35 var(--text); color: var(--dim); }
 .results .goal span { display: flex; justify-content: space-between; gap: 12px; font: 700 15px/1.2 var(--text); }
 .results .goal em { font-style: normal; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -336,10 +336,13 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
   .shown p { font-size: 14px; }
   .menu { gap: 12px; padding-bottom: var(--sb); }
   .primary, .menu .square { min-height: 58px; }
-  .results .inner { gap: 10px; width: min(100%, 520px); }
+  /* Two columns: what happened on the left, what it paid and what is next on the right. */
+  .results .inner { gap: 12px 36px; width: min(100%, 760px); grid-template-columns: 1fr 1fr; align-items: center; }
+  .results .inner > dl { grid-column: 1; grid-row: 2 / span 2; }
+  .results .inner > .pay { grid-column: 2; grid-row: 1; }
+  .results .inner > .goal { grid-column: 2; grid-row: 2; }
+  .results .inner > .stack { grid-column: 2; grid-row: 3; }
   .results .big { font-size: 64px; }
-  .results dl { grid-template-columns: repeat(4, 1fr); }
-  .results dl div { border-bottom: 0; }
   .combo b { font-size: 34px; }
   .card { padding: 18px; }
   .weatherCard { width: min(100%, 700px); gap: 9px; grid-template-columns: 1fr 1fr; }

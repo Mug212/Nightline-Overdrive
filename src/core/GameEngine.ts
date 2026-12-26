@@ -77,7 +77,8 @@ export class GameEngine {
   private asked = 0;
   /** The menu had to open before the shaders were ready, so it runs in Low for the moment. */
   private hurried = false;
-  private warmed = false;
+  /** Every shader and shape is on the graphics card. */
+  warmed = false;
   /** Dev and tests only: a sky that nothing else may change. */
   private forced: OutsideNow | null = null;
   /** The garage is open, so the road is closed. */

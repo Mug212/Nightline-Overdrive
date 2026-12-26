@@ -411,7 +411,8 @@ export class GameRenderer {
     camera.update(p, alpha, dt, onMenu);
     const heli = camera.view === 'heli' && !onMenu && !p.crashed;
     // The same lamp from above lights the car in the garage.
-    world.uChop.value = (heli ? 2.4 : onMenu && camera.showroom ? 1.5 : 0) * world.uNight.value;
+    // The car on show is lit by day too, because the street around it can lie in shade.
+    world.uChop.value = onMenu && camera.showroom ? 1.1 + 0.4 * world.uNight.value : heli ? 2.4 * world.uNight.value : 0;
     this.precip.clearance = inside ? 1.7 : 0.4;
     this.precip.update(dt, p.v, this.air, camera.cam.position);
 
