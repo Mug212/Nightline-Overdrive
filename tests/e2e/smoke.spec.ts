@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockHosts } from './hosts';
 
 interface Hook {
+  place(name: string): void;
   engine: { render: { clock(sim: unknown): number }; quality: { configure(setting: string, detected: string, dpr: number): void }; garage: { own: { credits: number; car: string; cars: string[] } }; sim: { player: { car: { id: string }; d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
   state(): { state: string; overlay: string };
   seed(n: number): void;
@@ -484,10 +485,11 @@ test('memory stays flat over ten minutes, inside the draw budget of Medium', asy
   expect(r.tris).toBeLessThan(300_000);
 });
 
-test('Low stays inside its draw budget in every district and view', async ({ page }) => {
+for (const place of ['Reykjavik', 'Mumbai', 'Srinagar']) test(`Low stays inside its draw budget in every district and view: ${place}`, async ({ page }) => {
   await boot(page);
-  const worst = await page.evaluate(async () => {
+  const worst = await page.evaluate(async (place) => {
     const n = window.__NIGHTLINE__;
+    n.place(place);
     n.engine.quality.configure('low', 'low', 1);
     const out = { calls: 0, triangles: 0 };
     n.seed(5);
@@ -506,7 +508,7 @@ test('Low stays inside its draw budget in every district and view', async ({ pag
       }
     }
     return out;
-  });
+  }, place);
   expect(worst.calls).toBeLessThan(90);
   expect(worst.triangles).toBeLessThan(120_000);
 });

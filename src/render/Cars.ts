@@ -443,7 +443,7 @@ export class Cars {
     this.tier = tier;
     for (const f of this.everyone) f.mesh.material = tier === 'low' ? this.plain : this.coated;
     this.thrift.value = tier === 'high' ? 0 : 1;
-    this.lod = tier === 'high' ? 45 : tier === 'medium' ? 21 : 16;
+    this.lod = tier === 'high' ? 45 : tier === 'medium' ? 21 : 7;
     this.dot = tier === 'high' ? 170 : tier === 'medium' ? 110 : 55;
     this.bare = tier === 'low';
     this.kerbReach = tier === 'high' ? 130 : tier === 'medium' ? 95 : 0;

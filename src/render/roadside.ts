@@ -274,7 +274,9 @@ export const cloths = (g: GeoBuilder, rng: Rng, x: number, y: number, z: number,
   g.box(x, y, z - l / 2, 0.02, 0.02, l, '#202020');
   for (let at = 0.2; at < l - 0.5; at += rng.range(0.8, 1.2)) {
     const w = rng.range(0.45, 0.8), h = rng.range(0.5, 1.1);
-    g.box(x, y - h / 2, z - at - w / 2, 0.03, h, w, CLOTH[rng.int(CLOTH.length)]!);
+    const c = CLOTH[rng.int(CLOTH.length)]!, a = z - at, e = a - w;
+    if (x > 0) g.quad([x, y - h, e], [x, y - h, a], [x, y, a], [x, y, e], c);
+    else g.quad([x, y - h, a], [x, y - h, e], [x, y, e], [x, y, a], c);
   }
 };
 
@@ -286,18 +288,18 @@ export const front = (g: GeoBuilder, rng: Rng, b: Block): void => {
     if (!rng.chance(0.42)) continue;
     const z = b.z - (col + 0.5) * bay, paint = LAND.walls[rng.int(LAND.walls.length)]!;
     for (let f = 0; f * 3.15 + 2.6 < b.h; f++) {
-      const y = b.y0 + f * 3.15 + 0.25, x = face - b.side * 0.55;
+      const y = b.y0 + f * 3.15 + 0.25;
       // From far away the balconies that the wall itself has painted on are enough.
       g.detail(() => {
         g.as(FAC.CONCRETE, 0.4);
-        g.box(x, y + 0.42, z, 1.1, 1.0, bay * 0.86, paint);
+        g.ledge(b.side, face, y + 0.42, z, 1.1, 1.0, bay * 0.86, paint);
         if (rng.chance(0.2)) cloths(g, rng, face - b.side * 1.16, y + 1.0, z + bay * 0.38, bay * 0.76);
       });
     }
   }
   g.detail(() => {
     g.as(FAC.METAL);
-    for (let i = 0; i < b.l / 6; i++) g.box(face - b.side * 0.25, b.y0 + rng.int(Math.max(1, Math.floor(b.h / 3.15))) * 3.15 + 1.1, b.z - rng.range(1, b.l - 1), 0.5, 0.55, 0.8, '#c9c6bb');
+    for (let i = 0; i < b.l / 6; i++) g.ledge(b.side, face, b.y0 + rng.int(Math.max(1, Math.floor(b.h / 3.15))) * 3.15 + 1.1, b.z - rng.range(1, b.l - 1), 0.5, 0.55, 0.8, '#c9c6bb');
   });
 };
 

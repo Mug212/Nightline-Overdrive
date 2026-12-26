@@ -106,6 +106,16 @@ export class GeoBuilder {
     return this.taper(z, l, l, 0, y - h / 2, y + h / 2, w, w, color, x);
   }
 
+  /** A box fixed to a wall beside the road, out from it by w. Without its back and its far end, which nobody ever sees. */
+  ledge(side: number, wall: number, y: number, z: number, w: number, h: number, l: number, color: string): this {
+    const i = wall, o = wall - side * w, lo = y - h / 2, hi = y + h / 2, a = z + l / 2, b = z - l / 2, L = Math.min(i, o), R = Math.max(i, o);
+    if (side > 0) this.quad([o, lo, b], [o, lo, a], [o, hi, a], [o, hi, b], color);
+    else this.quad([o, lo, a], [o, lo, b], [o, hi, b], [o, hi, a], color);
+    this.quad([L, lo, a], [R, lo, a], [R, hi, a], [L, hi, a], color);
+    this.quad([L, hi, a], [R, hi, a], [R, hi, b], [L, hi, b], color);
+    return this.quad([L, lo, b], [R, lo, b], [R, lo, a], [L, lo, a], color);
+  }
+
   /** Tapered block. zShift moves the top along z. */
   taper(z: number, lenB: number, lenT: number, zShift: number, y0: number, y1: number, wB: number, wT: number, color: string, x = 0): this {
     const f0 = z - lenB / 2, r0 = z + lenB / 2, f1 = z + zShift - lenT / 2, r1 = z + zShift + lenT / 2;
