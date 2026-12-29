@@ -1,4 +1,4 @@
-import { LANES, LANE_W, laneCentre } from '../config/road';
+import { bendLimit, LANES, LANE_W, laneCentre, route } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { clamp } from '../core/math';
 import type { Sim } from './Sim';
@@ -14,6 +14,7 @@ const REPLAN_EVERY = 4;
 const ENTER = 4;
 const LEAVE = 11;
 const CHANGE = 14;
+const MAX_CHANGE = 20;
 const HIT = 1000;
 const BRAKE_WITHIN = 2.4;
 
@@ -28,9 +29,12 @@ export class Bot {
   private tick = 0;
   /** blocked[lane * STEPS + step] */
   private blocked = new Uint8Array(LANES * STEPS);
-  private value = new Float64Array(LANES * (STEPS + CHANGE + 1));
+  private value = new Float64Array(LANES * (STEPS + MAX_CHANGE + 1));
   private path = new Float64Array(STEPS);
   private firstMove = 0;
+  /** Lane change length, stretched on slippery road. */
+  private leave = LEAVE;
+  private change = CHANGE;
 
   /** With useOncoming the bot also takes the oncoming lanes. */
   constructor(
@@ -47,11 +51,20 @@ export class Bot {
 
   drive(sim: Sim, out: DriveInput): void {
     if (this.tick++ % REPLAN_EVERY === 0) this.plan(sim);
-    const goal = laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
-    out.steer = steerTo(goal, sim.player.d, sim.player.vl);
+    // The rows have parted: straight through the middle.
+    const middle = sim.traffic.corridor(sim.player);
+    const parted = !Number.isNaN(middle);
+    if (parted) {
+      this.target = nearest(middle + 0.5);
+      this.brake = false;
+    }
+    const goal = parted ? middle : laneCentre(this.target) + (this.shave ? this.lean(sim) : 0);
+    // Hold against the bend and the wind, as any driver would.
+    out.steer = clamp(steerTo(goal, sim.player.d, sim.player.vl) - sim.player.pull / (TUNING.steer.lateralMax * sim.player.car.stats.lateral), -1, 1);
     out.throttle = true;
     out.brake = this.brake;
     out.nitro = false;
+    out.shift = sim.player.mode === 'gears' && sim.player.rpm > 0.93 ? 1 : 0;
   }
 
   /** Sideways offset toward the next car alongside, held until it is behind us. */
@@ -88,9 +101,12 @@ export class Bot {
 
   /** Cheapest line from here. Sets firstMove to the lane to head for right now. */
   private search(sim: Sim, brake: boolean): number {
+    const slow = 1 / ((0.5 + 0.5 * sim.player.grip) * Math.min(1, sim.player.car.stats.lateral));
+    this.leave = Math.ceil(LEAVE * slow);
+    this.change = Math.min(MAX_CHANGE, Math.ceil(CHANGE * slow));
     this.predict(sim, brake);
     const V = this.value;
-    const W = STEPS + CHANGE + 1;
+    const W = STEPS + MAX_CHANGE + 1;
     V.fill(0);
     for (let k = STEPS - 1; k >= 0; k--) {
       for (let lane = 0; lane < LANES; lane++) {
@@ -109,7 +125,7 @@ export class Bot {
           const to = lane + side;
           if (to < 0 || to >= LANES) continue;
           // Going later costs slightly more, otherwise the bot waits until the gap has closed.
-          const cost = V[to * W + k + CHANGE]! + 0.3 + k * 0.006;
+          const cost = V[to * W + k + this.change]! + 0.3 + k * 0.006;
           if (cost < best && this.clear(lane, to, k)) {
             best = cost;
             go = to;
@@ -124,8 +140,8 @@ export class Bot {
   }
 
   private clear(from: number, to: number, k: number): boolean {
-    for (let i = 0; i < CHANGE && k + i < STEPS; i++) {
-      if (i < LEAVE && this.blocked[from * STEPS + k + i]) return false;
+    for (let i = 0; i < this.change && k + i < STEPS; i++) {
+      if (i < this.leave && this.blocked[from * STEPS + k + i]) return false;
       if (i >= ENTER && this.blocked[to * STEPS + k + i]) return false;
     }
     return true;
@@ -133,25 +149,39 @@ export class Bot {
 
   private predict(sim: Sim, brake: boolean): void {
     const p = sim.player;
-    const cap = TUNING.speed.softCapKmh * KMH;
+    const cap = p.topSpeed;
+    const { stats } = p.car;
     const floor = TUNING.speed.brakeFloorKmh * KMH;
+    const pass = route.id === 'pass', H = TUNING.hairpin;
     let s = p.s;
     let v = p.v;
     for (let k = 0; k < STEPS; k++) {
       this.path[k] = s;
-      if (brake && k * DT < 1.2) v = Math.max(floor, v - TUNING.speed.brakeDecel * DT);
-      else if (v < cap) v += TUNING.speed.accel * (1 - (v / cap) ** 2) * DT;
+      if (brake && k * DT < 1.5 / p.grip) v = Math.max(floor, v - TUNING.speed.brakeDecel * stats.brake * p.grip * DT);
+      else if (v < cap) v += TUNING.speed.accel * stats.accel * (1 - (v / cap) ** 2) * DT;
+      if (pass) v = Math.min(v, bendLimit(s, H.kmh * KMH, H.brake));
       s += v * DT;
     }
     this.blocked.fill(0);
+    const { works } = sim.traffic;
+    if (works.on) {
+      const outer = works.side === 1 ? LANES - 1 : 0;
+      for (let k = 0; k < STEPS; k++) if (this.path[k]! > works.s0 - 16 && this.path[k]! < works.s1 + 6) this.blocked[outer * STEPS + k] = 1;
+    }
+    const parting = sim.traffic.staged.kind === 'sea';
     for (const c of sim.traffic.cars) {
-      if (!c.active) continue;
+      // The rows will part, so they are no wall.
+      if (!c.active || (parting && c.staged)) continue;
       const rel = c.s - p.s;
       // Oncoming cars never leave their own half, so they only matter if the bot goes there.
       if (rel < -60 || rel > (c.dir === 1 ? 420 : 700) || (c.dir === -1 && !this.useOncoming)) continue;
       const reach = (c.halfL + p.halfL) * TUNING.collision.hitboxScale + 1.2;
+      let at = c.s, cv = c.v;
       for (let k = 0; k < STEPS; k++) {
-        if (Math.abs(c.s + c.v * c.dir * k * DT - this.path[k]!) > reach) continue;
+        if (k) at += cv * c.dir * DT;
+        // It slows down for the next hairpin and picks up speed behind it.
+        if (pass) cv = Math.min(Math.max(cv, Math.min(cv + 1.2 * DT, c.halted ? 0 : c.cruise)), bendLimit(at, H.trafficKmh * KMH, H.trafficBrake, c.dir));
+        if (Math.abs(at - this.path[k]!) > reach) continue;
         this.blocked[c.lane * STEPS + k] = 1;
         if (c.laneState !== LaneState.Cruise) this.blocked[c.fromLane * STEPS + k] = 1;
       }

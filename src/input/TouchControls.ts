@@ -11,6 +11,7 @@ export class TouchControls {
   analog = 0;
   digital = 0;
   brake = false;
+  gas = false;
   nitro = false;
   /** Set once a finger touches the screen, so mouse players never see the pads. */
   used = false;
@@ -25,6 +26,7 @@ export class TouchControls {
   constructor(
     root: HTMLElement,
     private settings: Settings,
+    private onGear: (way: number) => void,
   ) {
     this.el = document.createElement('div');
     this.el.className = 'touch';
@@ -38,6 +40,8 @@ export class TouchControls {
       <div class="touch-right">
         <div class="pad brake" data-k="brake">${icon('brake')}<span>${t('brake')}</span></div>
         <div class="pad nitro" data-k="nitro">${icon('nitro')}<span>${t('nitro')}</span></div>
+        <div class="pad gas" data-k="gas">${icon('gas')}<span>${t('gas')}</span></div>
+        <div class="levers"><div class="pad" data-k="up">${icon('up')}</div><div class="pad" data-k="down">${icon('down')}</div></div>
       </div>`;
     root.appendChild(this.el);
     this.knob = this.el.querySelector('.touch-knob')!;
@@ -53,6 +57,9 @@ export class TouchControls {
     this.bind('right', (on) => (this.digital = on ? 1 : this.digital > 0 ? 0 : this.digital));
     this.bind('brake', (on) => (this.brake = on));
     this.bind('nitro', (on) => (this.nitro = on));
+    this.bind('gas', (on) => (this.gas = on));
+    this.bind('up', (on) => on && this.onGear(1));
+    this.bind('down', (on) => on && this.onGear(-1));
 
     window.addEventListener(
       'pointerdown',
@@ -74,6 +81,7 @@ export class TouchControls {
 
   refresh(): void {
     this.el.dataset.scheme = this.settings.touch;
+    this.el.dataset.drive = this.settings.drive;
     this.el.hidden = !(this.active && this.used);
   }
 

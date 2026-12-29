@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { FixedStep, STEP } from '../../src/core/FixedStep';
 import { Player } from '../../src/sim/Player';
 import { NULL_SINK, newInput } from '../../src/sim/types';
-import { LANE_W } from '../../src/config/road';
+import { curvatureAt, LANE_W } from '../../src/config/road';
 import { KMH, TUNING } from '../../src/config/tuning';
+
+// Straight-line targets. The bend has its own test below.
+const PULL = TUNING.steer.curvePull;
+TUNING.steer.curvePull = 0;
 
 const fresh = (kmh: number): Player => {
   const p = new Player();
@@ -81,6 +85,34 @@ describe('handling targets from the brief', () => {
     p.step(newInput(), STEP, NULL_SINK);
     p.step({ ...newInput(), nitro: true }, STEP, NULL_SINK);
     expect(p.nitroOn).toBe(true);
+  });
+});
+
+describe('bends and weather', () => {
+  const RIGHT_BEND = 1330; // both curve waves turn right about here
+  const slide = (grip: number): number => {
+    TUNING.steer.curvePull = PULL;
+    const p = fresh(230);
+    p.s = p.prevS = RIGHT_BEND;
+    p.grip = grip;
+    for (let i = 0; i < 60; i++) p.step(newInput(), STEP, NULL_SINK);
+    TUNING.steer.curvePull = 0;
+    return p.d - 1.8;
+  };
+  it('a right-hand bend carries the car left, further on snow', () => {
+    expect(curvatureAt(RIGHT_BEND)).toBeGreaterThan(0.0005);
+    expect(slide(1)).toBeLessThan(-0.4);
+    expect(slide(1)).toBeGreaterThan(-LANE_W);
+    expect(slide(0.78)).toBeLessThan(slide(1));
+  });
+  it('snow needs a longer stopping distance', () => {
+    const stop = (grip: number): number => {
+      const p = fresh(230);
+      p.grip = grip;
+      while (p.kmh > 100) p.step({ ...newInput(), brake: true }, STEP, NULL_SINK);
+      return p.s;
+    };
+    expect(stop(0.78)).toBeGreaterThan(stop(1) * 1.2);
   });
 });
 

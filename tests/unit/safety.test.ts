@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Pace } from '../../src/core/Pace';
 import { EventBus } from '../../src/core/events';
 import { StateMachine } from '../../src/core/StateMachine';
 import { detectTier, QualityScaler } from '../../src/safety/QualityScaler';
@@ -96,6 +97,45 @@ describe('quality scaler', () => {
     q.configure('auto', 'medium', 1);
     for (let i = 0; i < 50; i++) expect(q.sample(1.5)).toBe(false);
   });
+  it('chooses the sharpest picture that fits the card', () => {
+    const q = new QualityScaler(() => {});
+    q.configure('auto', 'medium', 1.25);
+    expect(q.fit(12)).toBe(12);
+    expect(q.state.dpr).toBe(1.25);
+    const ms = q.fit(20);
+    expect(ms).toBeLessThan(14.5);
+    const dpr = q.state.dpr;
+    expect(dpr).toBeLessThan(1.05);
+    // The same scene timed again at its new size changes nothing.
+    q.fit(ms);
+    expect(q.state.dpr).toBe(dpr);
+    // An easy scene gets the full picture back.
+    q.fit(5);
+    expect(q.state.dpr).toBe(1.25);
+    q.resize(0.8);
+    expect(q.state.dpr).toBeCloseTo(1);
+    q.fit(400);
+    expect(q.state.dpr).toBeCloseTo(1.25 * 0.64);
+    expect(q.fit(NaN)).toBeNaN();
+    expect(q.state.dpr).toBeCloseTo(1.25 * 0.64);
+    q.configure('high', 'medium', 1.25);
+    expect(q.fit(60)).toBe(60);
+    expect(q.state.dpr).toBe(1.25);
+  });
+  it('gives up everything before it gives up, and never sharpens on the way', () => {
+    const q = new QualityScaler(() => {});
+    q.configure('auto', 'high', 2);
+    q.fit(60);
+    let last = { ...q.state };
+    for (let i = 0; i < 40; i++) {
+      feed(q, 15, 4);
+      expect(q.state.dpr).toBeLessThanOrEqual(last.dpr);
+      last = { ...q.state };
+    }
+    expect(last).toMatchObject({ post: false, mirror: 0, shadow: 0 });
+    expect(last.dpr).toBeGreaterThanOrEqual(0.6);
+    expect(last.chunks).toBeGreaterThanOrEqual(4);
+  });
   it('guesses sensible tiers', () => {
     expect(detectTier({ gpu: 'SwiftShader', memoryGb: 16, cores: 16, coarsePointer: false })).toBe('low');
     expect(detectTier({ gpu: 'Mali-G52', memoryGb: 3, cores: 8, coarsePointer: true })).toBe('low');
@@ -115,4 +155,21 @@ it('one broken listener does not stop the others', () => {
   bus.emit('bump', { rear: false });
   expect(good).toHaveBeenCalledOnce();
   expect(onError).toHaveBeenCalledOnce();
+});
+
+describe('pacing', () => {
+  /** Runs a screen for some seconds and counts what was drawn per second. */
+  const drawn = (hz: number, cost: number): number => {
+    const p = new Pace();
+    p.cost = cost;
+    let n = 0;
+    for (let i = 0; i < hz * 6; i++) if (p.due((i * 1000) / hz + (i % 3) * 0.3, 1000 / hz) && i >= hz * 2) n++;
+    return n / 4;
+  };
+  it.each([[60, 12, 60], [60, 25, 60], [120, 5, 120], [120, 14, 60], [120, 40, 60], [144, 6, 144], [144, 9, 72], [90, 14, 90], [75, 30, 75]])('%i Hz, %i ms per frame: about %i fps', (hz, cost, fps) => {
+    expect(drawn(hz, cost)).toBeCloseTo(fps, -0.5);
+  });
+  it('draws everything while it knows nothing', () => {
+    expect(drawn(120, 0)).toBe(120);
+  });
 });

@@ -1,6 +1,6 @@
 {
   "name": "nightline-overdrive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Night highway-traffic racer for the browser",
   "directories": {
     "doc": "docs"
@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:fair": "vitest run fair-",
     "test:e2e": "npm run build:single && playwright test",
+    "art": "node art/make.mjs",
     "build:web": "tsc -p . && vite build --mode web",
     "build:single": "tsc -p . && vite build --mode single",
     "build:playtest": "tsc -p . && vite build --mode playtest"

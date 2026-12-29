@@ -7,7 +7,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
   fullyParallel: true,
-  workers: 4,
+  // Every test draws the real game, and two at once are enough for a laptop's graphics chip. Start with --workers=1 on a busy one.
+  workers: 2,
   reporter: 'line',
   use: {
     baseURL: 'http://localhost:5173/',

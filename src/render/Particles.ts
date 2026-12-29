@@ -1,11 +1,12 @@
 import { BufferAttribute, BufferGeometry, CustomBlending, DynamicDrawUsage, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial } from 'three';
 import type { Rng } from '../core/Rng';
 import { BEND_PARS, bendUniforms } from './bend';
+import { OUT_PARS, output } from './output';
 
-const MAX = 320;
+const MAX = 420;
 
 /**
- * One pool for sparks, smoke and nitro flame. Velocities are relative to the ground, and the
+ * One pool for sparks, smoke and spray. Velocities are relative to the ground, and the
  * world's scroll is added on update. Premultiplied blending lets smoke cover while sparks glow.
  */
 export class Particles {
@@ -23,7 +24,7 @@ export class Particles {
   private outCol = new Float32Array(MAX * 4);
   private outSize = new Float32Array(MAX);
   private next = 0;
-  private uniforms = { ...bendUniforms, uScale: { value: 500 } };
+  private uniforms = { ...bendUniforms, ...output, uScale: { value: 500 } };
   private attrs: BufferAttribute[];
 
   constructor(private rng: Rng) {
@@ -52,19 +53,19 @@ export class Particles {
           varying vec4 vCol;
           void main() {
             vec4 w = modelMatrix * vec4(position, 1.0);
-            w.xy += nlBend(w.z);
+            w.xyz = nlBend(w.xyz);
             vec4 mv = viewMatrix * w;
             gl_Position = projectionMatrix * mv;
             gl_PointSize = min(aSize * uScale / max(-mv.z, 0.4), 240.0);
             vCol = aColor;
           }`,
         fragmentShader: /* glsl */ `
+          ${OUT_PARS}
           varying vec4 vCol;
           void main() {
             float r = length(gl_PointCoord - 0.5) * 2.0;
             float a = smoothstep(1.0, 0.1, r);
-            gl_FragColor = vCol * a;
-            #include <colorspace_fragment>
+            gl_FragColor = vec4(nlAdd(vCol.rgb * a), vCol.a * a);
           }`,
       }),
     );
@@ -116,21 +117,26 @@ export class Particles {
     }
   }
 
-  smoke(x: number, z: number, forward: number, strength: number): void {
+  smoke(x: number, z: number, forward: number, strength: number, night: number): void {
     const R = this.rng;
     if (!R.chance(this.density)) return;
-    const c = 0.055 * strength;
+    // Premultiplied: how bright it is, times how much it covers.
+    const c = 0.2 * strength * (0.42 - 0.31 * night);
     this.spawn(
       x + R.range(-0.2, 0.2), 0.42, z, R.range(-1, 1), R.range(0.6, 1.8), -forward * R.range(0.12, 0.32),
       R.range(0.45, 0.95), R.range(0.5, 0.8), 2.6, -1.6, c, c * 1.03, c * 1.12, 0.2 * strength,
     );
   }
 
-  flame(x: number, y: number, z: number, forward: number): void {
+  spray(x: number, z: number, forward: number, night: number): void {
     const R = this.rng;
+    if (!R.chance(this.density)) return;
+    // Thinner by day, when it stands against a bright road.
+    const cover = 0.036 + 0.039 * night;
+    const c = cover * (0.4 - 0.355 * night);
     this.spawn(
-      x, y, z, R.range(-0.3, 0.3), R.range(-0.1, 0.5), -forward + R.range(9, 17),
-      R.range(0.05, 0.12), R.range(0.2, 0.36), -1.2, 0, 0.55, 0.95, 2.4, 0,
+      x + R.range(-0.12, 0.12), 0.12, z, R.range(-0.9, 0.9), R.range(0.8, 2.4), -forward * R.range(0.15, 0.45),
+      R.range(0.25, 0.6), R.range(0.2, 0.42), 2.6, 2.4, c * (1 + night * 0.5), c, c * 1.02, cover,
     );
   }
 

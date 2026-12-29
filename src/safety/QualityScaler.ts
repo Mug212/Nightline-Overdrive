@@ -9,39 +9,57 @@ export interface TierSpec {
   particles: number;
   /** World chunks drawn ahead. */
   chunks: number;
+  /** Bloom, vignette, grain and speed blur. */
+  post: boolean;
+  /** Size of the wet-road reflection as a share of the screen. Zero turns it off. */
+  mirror: number;
+  /** Shadow map size. Zero leaves only the soft contact shadow. */
+  shadow: number;
+  /** Falling streaks. */
+  rain: number;
 }
 
 export const TIERS: Record<Tier, TierSpec> = {
-  low: { dprCap: 1, minFps: 28, particles: 0.5, chunks: 5 },
-  medium: { dprCap: 1.5, minFps: 45, particles: 1, chunks: 6 },
-  high: { dprCap: 1.75, minFps: 45, particles: 1, chunks: 6 },
+  low: { dprCap: 1, minFps: 28, particles: 0.5, chunks: 5, post: false, mirror: 0.25, shadow: 0, rain: 400 },
+  medium: { dprCap: 1.5, minFps: 45, particles: 1, chunks: 7, post: false, mirror: 0.35, shadow: 1024, rain: 1200 },
+  high: { dprCap: 1.75, minFps: 45, particles: 1, chunks: 9, post: true, mirror: 0.5, shadow: 2048, rain: 3000 },
 };
 
 /** What the renderer applies. */
-export interface QualityState {
+export interface QualityState extends Omit<TierSpec, 'dprCap' | 'minFps'> {
   tier: Tier;
   dpr: number;
-  particles: number;
-  chunks: number;
 }
 
-/**
- * Sacrifices in the order the brief asks for. Post, reflections and shadows join the ladder in
- * Phase 2, when they exist.
- */
+/** Sacrifices in the order the brief asks for: DPR, post, reflections, particles, shadows, skyline. */
 const LADDER: ((q: QualityState) => void)[] = [
-  (q) => (q.dpr = Math.max(0.85, q.dpr * 0.8)),
-  (q) => (q.dpr = Math.max(0.7, q.dpr * 0.8)),
-  (q) => (q.particles *= 0.5),
-  (q) => (q.chunks = Math.max(4, q.chunks - 1)),
+  (q) => (q.dpr = Math.min(q.dpr, Math.max(0.75, q.dpr * 0.8))),
+  (q) => (q.dpr = Math.min(q.dpr, Math.max(0.6, q.dpr * 0.8))),
+  (q) => (q.post = false),
+  (q) => (q.mirror = q.mirror > 0.25 ? 0.25 : 0),
+  (q) => (q.mirror = 0),
+  (q) => {
+    q.particles *= 0.5;
+    q.rain *= 0.5;
+  },
+  (q) => (q.shadow = 0),
+  (q) => (q.chunks = Math.max(4, q.chunks - 2)),
 ];
 
+/** What the graphics card may take for a frame, ms. Well inside the target rate, because a card without a pause falls behind. */
+const FRAME_BUDGET: Record<Tier, number> = { low: 26, medium: 12.4, high: 12.4 };
+/** Share of the work that grows with the number of pixels. The rest is shapes. */
+const PIXEL_SHARE = 0.85;
+/** The coarsest picture worth choosing beforehand, as a share of the full one. */
+const MIN_FIT = 0.64;
 const BAD_SECONDS = 3;
 const GOOD_SECONDS = 20;
 
 export class QualityScaler {
-  readonly state: QualityState = { tier: 'medium', dpr: 1, particles: 1, chunks: 6 };
+  readonly state: QualityState = { ...TIERS.medium, tier: 'medium', dpr: 1 };
   level = 0;
+  /** What fit() settled on, as a share of the full picture. */
+  scale = 1;
   private bad = 0;
   private good = 0;
   private avg = 60;
@@ -57,6 +75,7 @@ export class QualityScaler {
     this.detected = detected;
     this.deviceDpr = deviceDpr;
     this.level = 0;
+    this.scale = 1;
     this.bad = this.good = 0;
     this.rebuild();
   }
@@ -86,6 +105,30 @@ export class QualityScaler {
     return true;
   }
 
+  /**
+   * Told how long a frame of a scene takes at the present size, chooses the sharpest picture that still fits,
+   * so a run need not stutter for seconds before anything happens. Call it at a cut only, never while driving.
+   * Returns how long a frame should take now.
+   */
+  fit(frameMs: number): number {
+    if (this.setting !== 'auto' || !(frameMs > 0)) return frameMs;
+    const share = (scale: number): number => 1 - PIXEL_SHARE + PIXEL_SHARE * scale * scale;
+    const full = frameMs / share(this.scale);
+    const area = (FRAME_BUDGET[this.state.tier] / full - (1 - PIXEL_SHARE)) / PIXEL_SHARE;
+    this.resize(Math.min(1, Math.max(MIN_FIT, Math.sqrt(Math.max(0, area)))));
+    return full * share(this.scale);
+  }
+
+  /** Back to a size that fit() chose for this kind of scene before. */
+  resize(scale: number): void {
+    // A small change is not worth new picture buffers.
+    if (Math.abs(scale - this.scale) < 0.04 && scale !== 1) return;
+    if (scale === this.scale) return;
+    this.scale = scale;
+    this.bad = 0;
+    this.rebuild();
+  }
+
   /** Between runs only, and once per session, so quality never oscillates. */
   betweenRuns(): void {
     if (this.setting !== 'auto' || this.steppedUp || this.level === 0 || this.good < GOOD_SECONDS) return;
@@ -98,9 +141,8 @@ export class QualityScaler {
     const tier = this.setting === 'auto' ? this.detected : this.setting;
     const spec = TIERS[tier];
     this.state.tier = tier;
-    this.state.dpr = Math.min(this.deviceDpr, spec.dprCap);
-    this.state.particles = spec.particles;
-    this.state.chunks = spec.chunks;
+    this.state.dpr = Math.min(this.deviceDpr, spec.dprCap) * this.scale;
+    for (const k of ['particles', 'chunks', 'post', 'mirror', 'shadow', 'rain'] as const) (this.state as unknown as Record<string, unknown>)[k] = spec[k];
     for (let i = 0; i < this.level; i++) LADDER[i]!(this.state);
     this.apply(this.state);
   }
