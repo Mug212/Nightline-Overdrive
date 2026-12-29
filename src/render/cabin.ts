@@ -18,7 +18,7 @@ export const CABIN = {
     bool hasCabin = abs(aPart - ${PART.GLASS}.0) < 0.5 && vColor.r > 0.5;
     if (hasCabin) {
       vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
-      w.xy += nlBend(w.z);
+      w.xyz = nlBend(w.xyz);
       vCabP = vec4(position, vColor.r);
       vCabV = vec4((w.xyz - cameraPosition) * mat3(modelMatrix) * mat3(instanceMatrix), vColor.g);
       vCabS = vec2(mod(vColor.b, 100.0) - 10.0, step(100.0, vColor.b));

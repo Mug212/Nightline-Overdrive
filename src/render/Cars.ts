@@ -1,20 +1,21 @@
-import {
-  BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
-} from 'three';
+import { BufferGeometry, Group, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { BARRIER_D } from '../config/road';
 import { FACTORY, type Look, option } from '../config/style';
-import { CARS, type PlayerCar, type Region, VEHICLES, type VehicleKind } from '../config/vehicles';
+import { CARS, type CarId, type PlayerCar, type Region, VEHICLES, type VehicleKind } from '../config/vehicles';
 import { clamp, lerp } from '../core/math';
 import type { Player } from '../sim/Player';
 import { MAX_VEHICLES } from '../sim/Traffic';
 import { LaneState, type Vehicle } from '../sim/types';
-import { bendable, bendDepth, type ShaderPatch } from './bend';
+import { bendable, type ShaderPatch } from './bend';
 import { CABIN } from './cabin';
 import { PART } from './CarBuilder';
 import { Contacts } from './Contacts';
 import { Underglow } from './Underglow';
 import { distantGeometry, trafficGeometry } from './carGeometry';
+import { carPatch, Fleet, share } from './Fleet';
 import { heroGeometry, heroWheel } from './heroes';
+import { HeroModel, lendCabin } from './HeroModel';
+import type { Models } from './models';
 import type { Glows } from './Glows';
 import type { GroundLight } from './GroundLight';
 import { DRAW, ROAD_CARS, world } from './uniforms';
@@ -73,13 +74,6 @@ const TAIL_GLOW = 0.75;
 const BRAKE_GLOW = 2.4;
 /** The height of the middle brake light on each car. */
 const BRAKE_Y = { coupe: 0.75, zip: 0.89, mini: 0.82, midsuv: 0.99, ladder: 1.09, drift: 0.735, track: 0.65, hyper: 0.7 } as const;
-/** The same shape with its own slot for paint and lamps. */
-const share = (geo: BufferGeometry): BufferGeometry => {
-  const g = new BufferGeometry();
-  for (const [name, attr] of Object.entries(geo.attributes)) g.setAttribute(name, attr);
-  return g.setIndex(geo.index);
-};
-
 /** Bonnet and door mirrors: all a driver sees of the outside of the car. */
 const front = (geo: BufferGeometry, { lift, cabin }: PlayerCar): BufferGeometry => {
   const g = share(geo);
@@ -95,135 +89,6 @@ const front = (geo: BufferGeometry, { lift, cabin }: PlayerCar): BufferGeometry 
   return g.setIndex(keep);
 };
 
-const range = (a: number, b = a): string => `(aPart > ${(a - 0.5).toFixed(1)} && aPart < ${(b + 0.5).toFixed(1)})`;
-
-const patch: ShaderPatch = {
-  key: 'car',
-  // aLamp: head, tail, left blinker, right blinker brightness.
-  vertexPars: `
-    attribute float aPart;
-    attribute vec3 aPaint;
-    attribute vec4 aLamp;
-    uniform float uNight;
-    uniform float uTime;
-    uniform float uKerb;
-    uniform vec3 uFinish;
-    varying vec3 vEmit;
-    varying vec3 vMat;
-    varying float vCalm;`,
-  // Bus doors open to the kerb. Those on the other side shrink to nothing.
-  vertexMove: 'if ((fract(aPart + 0.5) - 0.5) * uKerb < -0.1) transformed = vec3(0.0);',
-  vertexColor: `
-    vEmit = vec3(0.0);
-    // Snow settles on slow traffic. The player's car, the only one placed without a matrix, is too fast to keep any.
-    vCalm = dot(abs(instanceMatrix[3].xz), vec2(1.0)) < 0.001 ? 0.22 : 0.9;
-    // roughness, metalness, and 1 for paint: it gets dirty, holds snow and wears a clear coat
-    vMat = vec3(0.85, 0.0, 0.0);
-    if (${range(PART.PAINT)}) { vColor.rgb *= aPaint; vMat = vCalm < 0.5 ? uFinish : vec3(0.24, 0.16, 1.0); }
-    else if (${range(PART.HEAD)}) { vEmit = vec3(0.92, 0.96, 1.0) * aLamp.x; vMat = vec3(0.1, 0.2, 0.0); }
-    else if (${range(PART.TAIL)}) { vColor.rgb = vec3(0.34, 0.01, 0.01); vEmit = vec3(1.0, 0.016, 0.010) * aLamp.y; vMat = vec3(0.12, 0.1, 0.0); }
-    else if (${range(PART.LEFT, PART.RIGHT)}) { vColor.rgb = vec3(0.32, 0.13, 0.02); vEmit = vec3(1.0, 0.36, 0.03) * (aPart < 4.5 ? aLamp.z : aLamp.w); vMat = vec3(0.14, 0.1, 0.0); }
-    else if (${range(PART.GLASS)}) { vColor.rgb = vec3(0.10, 0.115, 0.13); vMat = vec3(0.045, 0.62, 0.0); }
-    else if (${range(PART.ALLOY)}) vMat = vec3(0.27, 0.95, 0.0);
-    else if (${range(PART.RUBBER)}) vMat = vec3(0.96, 0.0, 0.0);
-    else if (${range(PART.PLATE)}) vMat = vec3(0.50, 0.0, 0.7);
-    else if (${range(PART.GLOSS)}) vMat = vec3(0.11, 0.25, 0.0);
-    else if (${range(PART.CABIN)}) {
-      // Rooms behind glass: dark by day, lit at night. Amber and red ones are lamps and signs, which are always on.
-      float sign_ = step(vColor.b * 3.0, vColor.r), lit = max(uNight, sign_);
-      // Bright under the ceiling lights, dim down by the seats.
-      vEmit = vColor.rgb * mix(0.5 * lit, 0.85, uNight) * mix(0.10 + 0.62 * smoothstep(1.35, 2.5, position.y), 1.0, sign_);
-      vColor.rgb = mix(vec3(0.10, 0.115, 0.13), vColor.rgb * 0.5, lit);
-      vMat = mix(vec3(0.045, 0.62, 0.0), vec3(0.1, 0.3, 0.0), lit);
-    }
-    else if (${range(PART.BLUE)}) { vColor.rgb = vec3(0.02, 0.05, 0.4); vEmit = vec3(0.02, 0.10, 1.0) * 5.0 * smoothstep(0.55, 0.62, fract(uTime * 1.2)); vMat = vec3(0.15, 0.0, 0.0); }
-    else if (${range(PART.RED)}) { vColor.rgb = vec3(0.4, 0.02, 0.02); vEmit = vec3(1.0, 0.02, 0.02) * 4.0 * smoothstep(0.05, 0.12, fract(uTime * 1.2)) * step(fract(uTime * 1.2), 0.5); vMat = vec3(0.15, 0.0, 0.0); }
-    else if (${range(PART.LENS)}) vMat = vec3(0.07, 0.35, 0.0);`,
-  fragmentPars: 'varying vec3 vEmit; varying vec3 vMat; varying float vCalm; uniform float uThrift;',
-  surface: `
-    roughnessFactor = vMat.x;
-    metalnessFactor = vMat.y;
-    // Road film: dirt climbs the lower body, more so in the wet.
-    float dirt = smoothstep(0.75, 0.15, vNlP.y * uFlip) * (0.25 + 0.35 * uWet);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.05, 0.045), dirt * vMat.z);
-    roughnessFactor = mix(roughnessFactor, 0.8, dirt * vMat.z);`,
-  normal: `
-    if (uSnow > 0.01) {
-      vec3 up = transformNormalByInverseViewMatrix(normal, viewMatrix);
-      float cap = uSnow * vMat.z * vCalm * smoothstep(0.80, 0.98, up.y * uFlip) * smoothstep(0.10, 0.9, nlNoise(vNlP.xz * 3.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.78, 0.84), cap * 0.85);
-      roughnessFactor = mix(roughnessFactor, 0.95, cap);
-      metalnessFactor *= 1.0 - cap;
-    }`,
-  emissive: 'totalEmissiveRadiance += vEmit;',
-};
-
-class Fleet {
-  readonly mesh: InstancedMesh;
-  private paint: InstancedBufferAttribute;
-  private lamp: InstancedBufferAttribute;
-  n = 0;
-  /** How many the main view draws. The rest are only for the reflection. */
-  private main = -1;
-  private total = 0;
-
-  constructor(geo: BufferGeometry, mat: MeshStandardMaterial, readonly capacity: number, order: number = DRAW.HERO) {
-    this.paint = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    this.lamp = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-    this.paint.setUsage(DynamicDrawUsage);
-    this.lamp.setUsage(DynamicDrawUsage);
-    geo.setAttribute('aPaint', this.paint);
-    geo.setAttribute('aLamp', this.lamp);
-    this.mesh = new InstancedMesh(geo, mat, capacity);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = order;
-    this.mesh.customDepthMaterial = depth;
-  }
-
-  push(m: Matrix4, paint: readonly number[], head: number, tail: number, left: number, right: number): void {
-    if (this.n >= this.capacity) return;
-    m.toArray(this.mesh.instanceMatrix.array, this.n * 16);
-    this.paint.setXYZ(this.n, paint[0]!, paint[1]!, paint[2]!);
-    this.lamp.setXYZW(this.n, head, tail, left, right);
-    this.n++;
-  }
-
-  /** Another shape for the same cars. The old one is gone afterwards. */
-  reshape(geo: BufferGeometry): void {
-    this.mesh.geometry.dispose();
-    geo.setAttribute('aPaint', this.paint);
-    geo.setAttribute('aLamp', this.lamp);
-    this.mesh.geometry = geo;
-  }
-
-  /** Adds another fleet's cars after this one's own. They show only in the reflection. */
-  borrow(from: Fleet, count: number): void {
-    this.main = this.n;
-    const room = Math.min(count, this.capacity - this.n);
-    const a = this.mesh.instanceMatrix.array, b = from.mesh.instanceMatrix.array;
-    for (let i = 0; i < room * 16; i++) a[this.n * 16 + i] = b[i]!;
-    for (let i = 0; i < room * 3; i++) this.paint.array[this.n * 3 + i] = from.paint.array[i]!;
-    for (let i = 0; i < room * 4; i++) this.lamp.array[this.n * 4 + i] = from.lamp.array[i]!;
-    this.n += room;
-  }
-
-  show(all: boolean): void {
-    this.mesh.count = all || this.main < 0 ? this.total : this.main;
-    this.mesh.visible = this.mesh.count > 0;
-  }
-
-  flush(): void {
-    this.total = this.n;
-    this.show(false);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.paint.needsUpdate = true;
-    this.lamp.needsUpdate = true;
-    this.n = 0;
-  }
-}
-
-const depth = bendDepth();
 const spot = { type: 0, paint: 0, nudge: 0 };
 const m = new Matrix4();
 const r = new Matrix4();
@@ -285,6 +150,14 @@ export class Cars {
   private plain: MeshStandardMaterial;
   private coated: MeshStandardMaterial;
   private everyone: Fleet[] = [];
+  /** The detailed cars, for those that have one. */
+  private models = new Map<CarId, HeroModel>();
+  private detailed: HeroModel[] = [];
+  /** All shapes of the player's simple car as seen from outside. */
+  private simple: Fleet[];
+  /** Files that came too late for the start. */
+  private waiting: Models | null = null;
+  private mirroring = false;
   private farther: Fleet[] = [];
 
   constructor(private glows: Glows, private ground: GroundLight) {
@@ -299,17 +172,17 @@ export class Cars {
       };
       return mat;
     };
-    const mat = (this.plain = paint(patch));
+    const mat = (this.plain = paint(carPatch));
     // Metallic paint under clear lacquer, as on any real car.
     this.coated = paint({
-      ...patch,
+      ...carPatch,
       key: 'coat',
       coat: 'vMat.z',
-      vertexPars: `${patch.vertexPars}${CABIN.vertexPars}`,
-      vertexColor: `${CABIN.vertexColor}${patch.vertexColor}${CABIN.vertexGlass}`,
-      fragmentPars: `${patch.fragmentPars}${CABIN.fragmentPars}`,
-      emissive: `${patch.emissive}${CABIN.emissive}`,
-      surface: `${patch.surface}
+      vertexPars: `${carPatch.vertexPars}${CABIN.vertexPars}`,
+      vertexColor: `${CABIN.vertexColor}${carPatch.vertexColor}${CABIN.vertexGlass}`,
+      fragmentPars: `${carPatch.fragmentPars}${CABIN.fragmentPars}`,
+      emissive: `${carPatch.emissive}${CABIN.emissive}`,
+      surface: `${carPatch.surface}
         highp vec2 flAt = (vNlP.xy + vNlP.zz * 0.7) * 420.0;
         float flSize = max(fwidth(flAt.x), fwidth(flAt.y));
         if (vMat.x > 0.23 && vMat.x < 0.25) {
@@ -317,9 +190,11 @@ export class Cars {
           // just noise, and pale paint has none.
           float fl = mix(nlHash(floor(flAt)), 0.5, max(smoothstep(0.5, 1.8, flSize), 0.9 * smoothstep(0.15, 0.55, min(diffuseColor.g, diffuseColor.b))));
           // Dull enough under the coat to skip its own reflection, where that has to be saved.
-          roughnessFactor = mix(0.52 + 0.2 * (fl - 0.5), 0.74, uThrift);
+          roughnessFactor = mix(0.46 + 0.2 * (fl - 0.5), 0.74, uThrift);
           diffuseColor.rgb *= 0.86 + 0.4 * fl;
-          metalnessFactor = 0.2;
+          // Strong colours mirror in their own colour, as real metallic does. White and silver stay as they are.
+          float hue = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+          metalnessFactor = mix(0.2, 0.58, smoothstep(0.05, 0.25, hue) * (1.0 - uThrift));
         }`,
     });
     this.group.add(this.contacts.mesh);
@@ -347,15 +222,51 @@ export class Cars {
       this.spokes.push(spokes);
       this.blurs.push(blur);
     }
+    this.simple = [this.hero, ...this.spokes, ...this.blurs];
     this.car.add(this.underglow.mesh);
     this.group.add(this.car);
   }
 
   private sitter: { group: Group; shell: Fleet; wheels: Fleet[] } | null = null;
   private keptFinish = new Vector3();
+  private posed: HeroModel | null = null;
+  private keptRoll = 0;
+
+  /** Takes over the detailed cars. With now false that waits for the next change of clothes, because it takes a moment. */
+  setModels(files: Models, now: boolean): void {
+    if (!now) {
+      this.waiting = files;
+      return;
+    }
+    this.waiting = null;
+    for (const [id, file] of files) {
+      const car = CARS[id];
+      if (!car || this.models.has(id)) continue;
+      const simple = heroGeometry(id, '');
+      lendCabin(file.glass, simple);
+      simple.dispose();
+      const model = new HeroModel(file, { paint: front(file.paint, car), trim: front(file.trim, car) }, { uThrift: this.thrift, uKerb: this.kerbSide, uFinish: this.finish }, this.coated);
+      this.models.set(id, model);
+      this.detailed.push(model);
+      this.body.add(model.road.body, model.road.nose);
+      this.car.add(model.road.wheels);
+      for (const f of model.road.fleets) f.mesh.receiveShadow = this.shadows;
+      if (id !== this.shown.id) continue;
+      model.road.dress(this.look);
+      model.finish(option('finish', this.look.finish));
+    }
+    this.arrange();
+  }
+
+  /** The detailed car on the road, if there is one and the quality has room for it. */
+  private get fitted(): HeroModel | undefined {
+    return this.tier === 'low' ? undefined : this.models.get(this.shown.id);
+  }
 
   /** A second car, apart from the one on the road, that stands still for its picture. */
   pose(car: PlayerCar, look: Look): Group {
+    const model = this.tier === 'low' ? undefined : this.models.get(car.id);
+    if (model) return this.poseModel(model, car, look);
     const rim = option('rims', look.rims), paint = option('paint', look.paint).rgb;
     const { rough, metal, coat } = option('finish', look.finish);
     this.keptFinish.copy(this.finish.value);
@@ -380,7 +291,25 @@ export class Cars {
     return group;
   }
 
+  private poseModel(model: HeroModel, car: PlayerCar, look: Look): Group {
+    const { photo, roll } = model;
+    photo.dress(look);
+    model.finish(option('finish', look.finish));
+    this.keptRoll = roll.value;
+    roll.value = 0;
+    for (let i = 0; i < 4; i++) photo.wheel(r.makeRotationY(i < 2 ? 0.32 : 0).setPosition(((i % 2 ? 1 : -1) * car.track) / 2, car.wheelR, ((i < 2 ? -1 : 1) * car.wheelBase) / 2), i % 2 === 0, false);
+    photo.flush(option('paint', look.paint).rgb, 0.9, 0.2);
+    this.posed = model;
+    return photo.whole;
+  }
+
   unpose(): void {
+    if (this.posed) {
+      this.posed.roll.value = this.keptRoll;
+      this.posed.finish(option('finish', this.look.finish));
+      this.posed = null;
+      return;
+    }
     this.finish.value.copy(this.keptFinish);
     for (const f of [this.sitter!.shell, ...this.sitter!.wheels]) f.mesh.geometry.dispose();
   }
@@ -415,6 +344,7 @@ export class Cars {
 
   /** Puts another car or another look on show. Builds only what changed. Never during a run: it makes new shapes. */
   dress(car: PlayerCar, look: Look): void {
+    if (this.waiting) this.setModels(this.waiting, true);
     const other = car !== this.shown;
     if (other || look.plate !== this.look.plate) {
       const shell = heroGeometry(car.id, look.plate);
@@ -436,6 +366,10 @@ export class Cars {
     const { rough, metal, coat } = option('finish', look.finish);
     this.finish.value.set(rough, metal, coat);
     this.underglow.dress(car, option('glow', look.glow));
+    const model = this.models.get(car.id);
+    model?.road.dress(look);
+    model?.finish(option('finish', look.finish));
+    this.arrange();
   }
 
   /** Lacquer costs a second look at the sky per pixel, so Low goes without. */
@@ -504,19 +438,38 @@ export class Cars {
   /** From the driver's seat the body would be in the way, so only the bonnet is left. */
   setInside(on: boolean): void {
     this.inside = on;
-    this.hero.mesh.visible = !on;
-    this.bonnet.mesh.visible = on;
-    for (const h of this.hubs) h.visible = !on;
+    this.arrange();
+  }
+
+  /** Who stands for the player's car. Where there is a detailed one, the simple one only throws the shadow and lies in the wet road. */
+  private arrange(): void {
+    const { inside, fitted, mirroring } = this;
+    for (const f of this.simple) {
+      f.ghost = !!fitted;
+      f.show(mirroring);
+    }
+    this.hero.mesh.visible = !inside;
+    this.bonnet.mesh.visible = inside && !fitted;
+    for (const h of this.hubs) h.visible = !inside;
+    for (const model of this.detailed) {
+      // Once for everything new, so that the graphics card has it.
+      const all = this.parade && !mirroring;
+      model.road.body.visible = model.road.wheels.visible = all || (model === fitted && !inside && !mirroring);
+      model.road.nose.visible = all || (model === fitted && inside && !mirroring);
+    }
   }
 
   /** Off when nothing throws a shadow. */
   set shaded(on: boolean) {
     this.shadows = on;
     for (const f of this.everyone) f.mesh.receiveShadow = on;
+    for (const { road } of this.detailed) for (const f of road.fleets) f.mesh.receiveShadow = on;
   }
 
   /** The reflection is drawn with the simple bodies only. */
   setMirror(on: boolean): void {
+    this.mirroring = on;
+    this.arrange();
     for (const f of this.far) f?.show(on && !this.bare);
     if (this.bare) for (const { mesh } of this.farther) mesh.visible = !on && mesh.count > 0;
     for (const f of this.close) if (f) f.mesh.visible = !on && f.mesh.count > 0;
@@ -624,19 +577,33 @@ export class Cars {
     const fast = p.v > 16;
     const step = Math.min((p.v / this.shown.wheelR) * dt, 0.9);
     r.identity();
+    const { fitted } = this;
     for (let i = 0; i < 4; i++) {
-      this.spinners[i]!.rotation.x -= step;
-      if (i < 2) this.hubs[i]!.rotation.y = -p.steer * 0.3 + p.driftAngle * 0.9;
+      const spin = this.spinners[i]!, hub = this.hubs[i]!;
+      spin.rotation.x -= step;
+      if (i < 2) hub.rotation.y = -p.steer * 0.3 + p.driftAngle * 0.9;
+      if (fitted) {
+        hub.updateMatrix();
+        spin.updateMatrix();
+        m.copy(hub.matrix);
+        fitted.road.wheel(fast ? m : m.multiply(spin.matrix), i % 2 === 0, fast);
+      }
       if (fast) this.blurs[i]!.push(r, this.paintOf, 0, 0, 0, 0);
       else this.spokes[i]!.push(r, this.paintOf, 0, 0, 0, 0);
       this.blurs[i]!.flush();
       this.spokes[i]!.flush();
     }
     const stop = p.braking || p.crashed;
-    for (const f of [this.hero, this.bonnet]) {
-      f.push(r, this.paintOf, 0.4 + 5 * lit, stop ? BRAKE_GLOW : 0.12 + TAIL_GLOW * lit, 0, 0);
-      f.flush();
+    const head = 0.4 + 5 * lit, tail = stop ? BRAKE_GLOW : 0.12 + TAIL_GLOW * lit;
+    this.hero.push(r, this.paintOf, head, tail, 0, 0);
+    this.hero.flush();
+    this.bonnet.push(r, this.paintOf, head, tail, 0, 0);
+    this.bonnet.flush();
+    if (fitted) {
+      fitted.roll.value = clamp((p.v - 11) / 5, 0, 1);
+      fitted.road.flush(this.paintOf, head, tail);
     }
+    if (this.parade) for (const model of this.detailed) if (model !== fitted) model.road.hide();
     this.setInside(this.inside);
     this.heroLit = stop ? 1 : 0;
   }

@@ -31,7 +31,7 @@ export class Underglow {
         void main() {
           vAt = position.xz * (uHalf + ${REACH.toFixed(1)});
           vec4 w = modelMatrix * vec4(vAt.x, 0.012, vAt.y, 1.0);
-          w.xy += nlBend(w.z);
+          w.xyz = nlBend(w.xyz);
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `

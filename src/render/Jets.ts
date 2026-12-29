@@ -42,7 +42,7 @@ export class Jets {
           vec3 p = (modelMatrix * vec4(position, 1.0)).xyz + dir * (aAt.y * uLong * (0.9 + 0.1 * sin(uTime * 61.0 + vOwn)));
           // Turned about its own length until it faces the eye.
           p += normalize(cross(dir, cameraPosition - p)) * aAt.x * ${HALF.toFixed(2)};
-          p.xy += nlBend(p.z);
+          p = nlBend(p);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `

@@ -1,7 +1,7 @@
 import {
   BackSide, BoxGeometry, DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget, Color,
 } from 'three';
-import type { Land } from '../config/places';
+import { isHills, type Land } from '../config/places';
 import type { Atmosphere } from './Atmosphere';
 import { pictures } from './pictures';
 import { OUT_PARS, output } from './output';
@@ -11,11 +11,10 @@ const FRAG = /* glsl */ `
   ${OUT_PARS}
   uniform vec3 uTop, uLow, uGlow, uSun, uSunCol;
   uniform float uNight, uFlash, uCloud, uTime, uHeading, uMoon, uFlip, uSkyline, uHaze, uRange, uWhite;
-  uniform sampler2D uNoise, uPeaks;
+  uniform sampler2D uNoise, uPeaks, uCloudSun, uCloudLee, uClosed;
   varying vec3 vDir;
   float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vn(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r; }
-  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
 
   // One layer of distant towers: height per column, windows as a lit grid.
   vec4 skyline(float az, float y, float cols, float tall, float seed, vec3 body) {
@@ -51,18 +50,40 @@ const FRAG = /* glsl */ `
     // The disc needs a really open sky. Behind cloud it is only a brighter patch.
     col += uSunCol * day * clear * clear * clear * (smoothstep(0.99955, 0.9998, sd) * 40.0 + pow(sd, 900.0) * 3.0);
 
-    // Clouds on a flat ceiling, lit from the sun's side and, at night, by the city below.
-    vec2 cp = q.xz / (d.y + 0.12) * 1.15 + uTime * 0.004;
-    // Two sizes of cloud. Nothing below the horizon needs any.
-    float n = d.y > 0.0 ? fbm(cp) * 0.72 + (0.55 * vn(cp * 2.7 + 4.0) + 0.3 * vn(cp * 6.1) + 0.12 * vn(cp * 13.0)) * 0.28 : 0.0;
-    float lo = mix(0.62, 0.12, uCloud);
-    float mask = smoothstep(lo, lo + 0.34, n) * smoothstep(0.0, 0.10, d.y);
-    float body = smoothstep(lo, 0.95, n);
-    vec3 lit = mix(uLow * 1.15 + uSunCol * day * (0.30 + 0.5 * pow(sd, 3.0)) * (0.35 + 0.65 * clear), uLow * 1.5, uNight);
-    vec3 dark = mix(uTop, uLow, 0.45) * mix(0.72, 0.8, uNight);
-    vec3 cc = mix(lit, dark, body * 0.85);
+    // Real clouds, path-traced once for light from five sides. The sun of this hour mixes the five.
+    float high = asin(clamp(d.y, 0.0, 1.0)) * 0.9549297;
+    vec2 at = vec2(atan(q.x, -q.z) * 0.1591549 + 0.5 + uTime * 0.00006, high);
+    float roof = smoothstep(1.0, 0.86, high);
+    float closed = smoothstep(0.35, 0.80, uCloud);
+    vec3 cc = vec3(0.0);
+    float mask = 0.0;
+    if (d.y > 0.0 && closed < 0.999) {
+      vec3 a = textureLod(uCloudSun, at, 0.0).rgb, b = textureLod(uCloudLee, at, 0.0).rgb;
+      a *= a;
+      b *= b;
+      vec3 sq = vec3(uSun.x * c - uSun.z * s, uSun.y, uSun.x * s + uSun.z * c);
+      vec3 w = sq * sq;
+      float beam = (sq.x > 0.0 ? a.r : b.r) * w.x + (sq.z < 0.0 ? a.g : b.g) * w.z + a.b * w.y;
+      float even = (a.r + a.g + a.b + b.r + b.g) * 0.2;
+      mask = b.b * roof;
+      // Thin edges let the sun straight through.
+      float rim = pow(sd, 24.0) * b.b * (1.0 - b.b) * 2.4;
+      cc = uSunCol * day * (beam * 0.95 + rim) * 0.62 + mix(uTop, uLow, 0.65) * (even * 0.72 + b.b * 0.36);
+      cc *= roof;
+    }
+    float n = 0.5;
+    if (closed > 0.001 && d.y > 0.0) {
+      // Under a closed sky there is only thick and thin.
+      n = textureLod(uClosed, at * vec2(1.0, 0.94), 0.0).r;
+      n = mix(0.6325, n, roof * smoothstep(0.0, 0.12, high));
+      n *= n * 2.5;
+      vec3 grey = mix(uLow * 1.04, mix(uTop, uLow, 0.45), smoothstep(0.0, 0.55, high)) * mix(1.0, n, 0.80);
+      grey += uSunCol * day * pow(sd, 4.0) * 0.05 * n;
+      cc = mix(cc, grey, closed);
+      mask = mix(mask, 1.0, closed);
+    }
     // Lightning lives inside the cloud, on one side of the sky.
-    cc += uFlash * vec3(0.7, 0.8, 1.1) * (0.25 + 1.6 * pow(max(dot(q, normalize(vec3(-0.5, 0.25, -0.8))), 0.0), 5.0)) * (0.4 + n);
+    cc += mask * uFlash * vec3(0.7, 0.8, 1.1) * (0.25 + 1.6 * pow(max(dot(q, normalize(vec3(-0.5, 0.25, -0.8))), 0.0), 5.0)) * (0.2 + n * 0.7);
 
     // Behind closed cloud there are neither stars nor a moon to work out.
     if (uNight * clear > 0.004) {
@@ -84,7 +105,7 @@ const FRAG = /* glsl */ `
       }
       col += uNight * clear * 0.05 * exp(-mr * 0.35) * vec3(0.7, 0.8, 1.0);
     }
-    col = mix(col, cc, mask * (0.55 + 0.45 * uCloud));
+    col = col * (1.0 - mask) + cc;
 
     if (uSkyline > 0.5 && d.y < 0.13) {
       float az = atan(q.x, -q.z) / 6.28318;
@@ -132,13 +153,17 @@ export class Sky {
   private ground: Mesh;
   private pmrem: PMREMGenerator;
   private target: WebGLRenderTarget | null = null;
+  /** Snow that never leaves the slopes round here, 0 to 1. */
+  private high = 0;
+  /** Heading when the reflections were baked. */
+  private baked = 0;
 
   constructor(gl: WebGLRenderer, private air: Atmosphere) {
     this.uniforms = {
       ...output,
       uTop: { value: air.top }, uLow: { value: air.low }, uGlow: { value: air.glow }, uSun: { value: air.sunDir }, uSunCol: { value: air.sunCol },
       uNight: { value: 1 }, uFlash: world.uFlash, uNoise: world.uNoise, uCloud: { value: 1 }, uTime: world.uTime, uHeading: { value: 0 }, uMoon: { value: 0.3 },
-      uFlip: world.uFlip, uSkyline: { value: 1 }, uRange: { value: 0 }, uWhite: { value: 0 }, uPeaks: pictures.uPeaks, uHaze: { value: 0 }, uRes: { value: new Vector2() },
+      uFlip: world.uFlip, uSkyline: { value: 1 }, uRange: { value: 0 }, uWhite: { value: 0 }, uPeaks: pictures.uPeaks, uCloudSun: pictures.uCloudSun, uCloudLee: pictures.uCloudLee, uClosed: pictures.uClosed, uHaze: { value: 0 }, uRes: { value: new Vector2() },
     };
     const vertexShader = /* glsl */ `
       varying vec3 vDir;
@@ -188,19 +213,22 @@ export class Sky {
 
   /** What stands on the horizon: the towers of a city, or the snow peaks of the Himalaya. */
   setLand(land: Land): void {
-    const hills = land === 'himalaya';
+    const hills = isHills(land);
+    this.high = land === 'alpine' ? 0.6 : 0;
     this.uniforms.uRange.value = hills ? 1 : 0;
     this.uniforms.uSkyline.value = hills ? 0 : 1;
   }
 
-  setHeading(h: number): void {
+  /** With free the sun keeps its place in the sky and the car turns under it, reflections and all. */
+  setHeading(h: number, scene: Scene, free: boolean): void {
     this.uniforms.uHeading.value = h;
+    scene.environmentRotation.y = free ? h - this.baked : 0;
   }
 
   update(): void {
     this.uniforms.uNight.value = this.air.night;
     this.uniforms.uCloud.value = this.air.look.cloud;
-    this.uniforms.uWhite.value = this.air.look.snow;
+    this.uniforms.uWhite.value = Math.max(this.air.look.snow, this.high);
     this.uniforms.uMoon.value = this.air.moonPhase;
     this.uniforms.uHaze.value = Math.min(1, world.uFogD.value * 95);
   }
@@ -208,6 +236,7 @@ export class Sky {
   /** Bakes the current sky. Call when the weather changes, never every frame. */
   bake(scene: Scene): void {
     this.update();
+    this.baked = this.uniforms.uHeading.value;
     const n = world.uNight.value;
     const warm = [6.5, 6.5, 6.5, 0.55, 0.4, 0.35, 0.3];
     this.strips.forEach((m, i) => {

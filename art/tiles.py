@@ -7,6 +7,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 
+from pack import store
+
 RAW, OUT = sys.argv[1], sys.argv[2]
 N = 512
 y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N
@@ -50,7 +52,7 @@ def lit(h, deep, gain):
 def save(name, c, q):
     c = np.clip(c, 0, 1)
     im = Image.fromarray((np.where(c < 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8))
-    im.save(f'{OUT}/{name}.webp', quality=q, method=6)
+    store(im, OUT, name, q)
     return im
 
 
@@ -133,7 +135,7 @@ soil = mixc((0.30, 0.225, 0.155), (0.44, 0.36, 0.265), fbm(5, 5, 420))
 soil = mixc(soil, (0.48, 0.45, 0.41), tint * 0.8) * lit(h, 5, 0.9)[..., None]
 
 show = Image.new('RGB', (1024, 1024))
-for i, (name, c, q) in enumerate((('rock', rock, 74), ('wall', wall, 74), ('turf', turf, 66), ('soil', soil, 66))):
+for i, (name, c, q) in enumerate((('rock', rock, 50), ('wall', wall, 50), ('turf', turf, 44), ('soil', soil, 46))):
     c = c * (0.24 / np.maximum(blur(c.mean(-1), 60), 0.02))[..., None] ** 0.8  # Even, so the repeat does not show.
     im = save(name, c, q)
     show.paste(im, (i % 2 * 512, i // 2 * 512))

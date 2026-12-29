@@ -1,5 +1,5 @@
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
-import { shopWords, type SignText } from '../config/places';
+import { isHills, shopWords, type SignText } from '../config/places';
 import { t } from '../ui/i18n';
 
 /** Fictional brands only. */
@@ -106,7 +106,7 @@ export class Signs {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.textBaseline = 'middle';
     for (let i = 0; i < GANTRIES; i++) this.inCell(gantryCell(i), (w, h) => this.gantry(i, w, h));
-    (this.text.land === 'india' ? DESI : this.text.land === 'himalaya' ? HILL : BRANDS).forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
+    (this.text.land === 'india' ? DESI : isHills(this.text.land) ? HILL : BRANDS).forEach((b, i) => this.inCell(brandCell(i), (w, h) => this.board(b, i, w, h)));
     const words = shopWords(this.text.lang);
     NEON.forEach((c, i) => {
       this.inCell(neonCell(i), (w, h) => {

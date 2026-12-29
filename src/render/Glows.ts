@@ -34,7 +34,7 @@ export class Glows {
           varying vec3 vCol;
           void main() {
             vec4 w = modelMatrix * vec4(position, 1.0);
-            w.xy += nlBend(w.z);
+            w.xyz = nlBend(w.xyz);
             vec4 mv = viewMatrix * w;
             gl_Position = projectionMatrix * mv;
             // Pull halos slightly toward the eye so their own car does not cut them in half.

@@ -32,6 +32,14 @@ interface Style {
   /** Plants in open country, each side. */
   wood: number;
 }
+const HIMALAYA: Style = {
+  walls: ['#b9a489', '#a8876a', '#8f7d6c', '#c6bba6', '#9a6d4c', '#d0c4ac', '#7f8a86'],
+  bricks: ['#9a5f45', '#a86c4d', '#8b5a44', '#b07a58'],
+  brick: 0.55, tall: 0,
+  ground: { downtown: '#5b554c', midtown: '#41502a', bridge: '#4c5436', industrial: '#6d6357', park: '#4a6429' },
+  verge: '#4a5a30', hill: '#2f4426', hillHigh: 1, leaves: ['#4a6b2a', '#567532', '#657a33'], palms: 0,
+  street: ['chinar', 'poplar', 'chinar', 'poplar'], wild: ['deodar', 'deodar', 'spruce', 'kail', 'spruce'], low: ['bush', 'grass', 'grass'], wood: 0,
+};
 export const LANDS: Record<Land, Style> = {
   temperate: {
     walls: ['#8a8378', '#77706a', '#9a8f80', '#6d7278', '#7d6a5c', '#8f8b86', '#5f666e'],
@@ -66,14 +74,9 @@ export const LANDS: Record<Land, Style> = {
     street: ['neem', 'bamboo'], wild: ['neem', 'chinar', 'bamboo', 'neem'], low: ['bush', 'grass', 'oleander'], wood: 64,
   },
   // Kashmir, Ladakh and the hills east of them.
-  himalaya: {
-    walls: ['#b9a489', '#a8876a', '#8f7d6c', '#c6bba6', '#9a6d4c', '#d0c4ac', '#7f8a86'],
-    bricks: ['#9a5f45', '#a86c4d', '#8b5a44', '#b07a58'],
-    brick: 0.55, tall: 0,
-    ground: { downtown: '#5b554c', midtown: '#41502a', bridge: '#4c5436', industrial: '#6d6357', park: '#4a6429' },
-    verge: '#4a5a30', hill: '#2f4426', hillHigh: 1, leaves: ['#4a6b2a', '#567532', '#657a33'], palms: 0,
-    street: ['chinar', 'poplar', 'chinar', 'poplar'], wild: ['deodar', 'deodar', 'spruce', 'kail', 'spruce'], low: ['bush', 'grass', 'grass'], wood: 0,
-  },
+  himalaya: HIMALAYA,
+  // The same people and trees, higher up.
+  alpine: HIMALAYA,
 };
 /** The land of the chunk that is being built. Set by buildChunk before anything is placed. */
 export let LAND = LANDS.temperate;
@@ -83,7 +86,7 @@ export let HILLS = false;
 export const setStyle = (land: Land): void => {
   LAND = LANDS[land];
   INDIA = land === 'india';
-  HILLS = land === 'himalaya';
+  HILLS = land === 'himalaya' || land === 'alpine';
 };
 
 /** p is how smoothly paved it is. Below zero it is open country: -1 for grass, toward 0 for bare earth. */
@@ -556,12 +559,17 @@ export const palm = (g: GeoBuilder, rng: Rng, x: number, z: number, h: number): 
 
 /** How a plant differs from the picture: none has quite the same green, and half of them are turned round. */
 const TINTS = ['#ffffff', '#e6eedc', '#f4e8c8', '#d9e6d2', '#fff4dc'];
-export const grow = (g: GeoBuilder, rng: Rng, kind: Plant, x: number, z: number, h: number, y = 0, paint = false): void =>
-  void g.plant(kind, x, y - h * 0.008, z, h, TINTS[rng.int(TINTS.length)]!, rng.chance(0.5), paint);
+/** Kashmir is darker: deodars that look almost black against the snow, and deep green planes and poplars. */
+const DEEP = ['#c3cfc4', '#b1c3b4', '#bcc2a8', '#a6bba9', '#c6cbb4'], SHADY = ['#d8dfcf', '#c8d4bd', '#dcd5b6', '#c0ceb6', '#ddd6bd'];
+const CONIFERS: readonly Plant[] = ['deodar', 'spruce', 'kail'];
+export const grow = (g: GeoBuilder, rng: Rng, kind: Plant, x: number, z: number, h: number, y = 0, paint = false): void => {
+  const from = !HILLS || kind === 'apple' ? TINTS : CONIFERS.includes(kind) ? DEEP : SHADY;
+  g.plant(kind, x, y - h * 0.008, z, h, from[rng.int(from.length)]!, rng.chance(0.5), paint);
+};
 
 /** Heights at which a full-grown one looks right beside the road, next to a neem of 1. */
 const TALL: Record<Plant, number> = {
-  deodar: 1.75, spruce: 1.7, kail: 1.8, poplar: 1.6, eucalyptus: 1.6, snag: 1.1, bamboo: 1.05, neem: 1.05, chinar: 1.1, willow: 0.95,
+  deodar: 1.75, spruce: 1.7, kail: 1.8, poplar: 1.6, eucalyptus: 1.6, snag: 1.1, bamboo: 1.05, neem: 1.05, chinar: 1.1, willow: 0.95, apple: 0.5,
   reeds: 0.2, bush: 0.24, oleander: 0.24, grass: 0.1,
 };
 
@@ -718,10 +726,14 @@ export const industrial = (g: GeoBuilder, rng: Rng): void => {
   }
 };
 
-/** Warning boards at the rail. Their stripes slope down to the side where the traffic passes. */
+/** Warning boards at the rail. */
 export const chevrons = (g: GeoBuilder, side: number): void => {
-  for (let z = -15; z > -CHUNK; z -= 40) {
-    const x = side * 8.8, y = 1.55, w = 0.24, h = 0.42;
+  for (let z = -15; z > -CHUNK; z -= 40) chevron(g, side * 8.8, z, side);
+};
+/** One of them. Its stripes slope down to the side where the traffic passes. */
+export const chevron = (g: GeoBuilder, x: number, z: number, side: number): void => {
+  {
+    const y = 1.55, w = 0.24, h = 0.42;
     g.as(FAC.METAL);
     g.box(x, 0.6, z, 0.07, 1.2, 0.07, STEEL);
     g.as(FAC.LAMP, 0.2);

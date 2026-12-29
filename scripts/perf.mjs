@@ -14,6 +14,9 @@ const RUNS = [
   ['Kashmir forest day', ['clear', 38], 1700, 'chase', 'Srinagar'],
   ['Kashmir meadow gold', ['clear', 4], 6000, 'chase', 'Srinagar'],
   ['Kashmir cockpit', ['clear', 38], 3100, 'cockpit', 'Srinagar'],
+  ['Pass day', ['clear', 38], 1700, 'chase', 'Gulmarg'],
+  ['Pass cockpit gold', ['clear', 4], 2300, 'cockpit', 'Gulmarg'],
+  ['Pass snow', ['snow', -5], 3100, 'chase', 'Gulmarg'],
   ['Indian street day', ['clear', 38], 1500, 'chase', 'Mumbai'],
   ['Indian trees day', ['clear', 38], 6000, 'chase', 'Mumbai'],
 ].filter(([name]) => only.test(name));

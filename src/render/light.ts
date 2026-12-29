@@ -126,7 +126,7 @@ export const LIGHT_MAIN = /* glsl */ `
       // Under closed cloud there is no disc to mirror, only the bright sky, and that is in nlSky.
       reflectedLight.directSpecular = e * (uSunHard * nlGlint(nh, nlNl, nlNv, nlRough)) * (nlF0 + (1.0 - nlF0) * fr);
       #ifdef NL_COAT
-      nlGloss = nlNl * lit * uSunHard * nlGlint(nh, nlNl, nlNv, min(0.05 + nlCurve, 1.0)) * (0.04 + 0.96 * fr);
+      nlGloss = nlNl * lit * uSunHard * nlGlint(nh, nlNl, nlNv, min(NL_COAT + nlCurve, 1.0)) * (0.04 + 0.96 * fr);
       #endif
     }
   }
@@ -138,7 +138,7 @@ export const LIGHT_COAT = /* glsl */ `
   {
     float k = 1.0 - nlNv, k2 = k * k;
     float f = (0.04 + 0.96 * k2 * k2 * k) * nlCoat;
-    outgoingLight = outgoingLight * (1.0 - f) + nlSky(nlEye, normal, min(0.05 + nlCurve, 1.0)) * f * nlDay;
+    outgoingLight = outgoingLight * (1.0 - f) + nlSky(nlEye, normal, min(NL_COAT + nlCurve, 1.0)) * f * nlDay;
     #if NUM_DIR_LIGHTS > 0
     outgoingLight += nlSun * (nlGloss * nlCoat);
     #endif

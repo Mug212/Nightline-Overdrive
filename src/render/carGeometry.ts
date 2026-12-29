@@ -196,6 +196,18 @@ export const plate = (g: CarBuilder, axis: 'front' | 'rear', y: number, text = '
   }
 };
 
+/** A number plate for a car with a place of its own for one. Faces backward. */
+export const flatPlate = (text: string, at: { x: number; y: number; z: number } | null): BufferGeometry => {
+  const g = new CarBuilder(1);
+  if (at) {
+    const { y, z } = at, board = (w: number, h: number, out: number, color: string, part: number): CarBuilder => g.quad([-w, y - h, z + out], [w, y - h, z + out], [w, y + h, z + out], [-w, y + h, z + out], color, part);
+    board(0.268, 0.066, 0.002, BLACK, PART.TRIM);
+    board(0.26, 0.058, 0.004, '#d9dad4', PART.PLATE);
+    letters(g, text, y, PLATE_TYPE, z + 0.0065);
+  }
+  return g.build();
+};
+
 /** Everything a saloon, hatchback and SUV share. Heights follow the shoulder line. */
 const car = (g: CarBuilder, s: BodySpec, kind: VehicleKind): void => {
   const { L, W } = s;

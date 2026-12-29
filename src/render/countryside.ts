@@ -14,13 +14,13 @@ const TAU = Math.PI * 2;
 /** Waves that fit into one chunk a whole number of times. */
 const wave = (z: number, times: number, phase: number): number => Math.sin((z / CHUNK) * TAU * times + phase);
 /** Rough, between -1 and 1. q is the other direction, m. */
-const rough = (z: number, q: number, s: number): number =>
+export const rough = (z: number, q: number, s: number): number =>
   (wave(z, 3, q * 0.21 + s) + 0.8 * wave(z, 5, 2 - q * 0.33 + s * 2.1) + 0.6 * wave(z, 8, q * 0.57 + s * 3.7) + 0.4 * wave(z, 13, s - q * 0.9)) / 2.8;
 
 /** Everything long is cut at the same places, so that nothing opens up where the road bends. */
 const ROWS = 16, STEP = CHUNK / ROWS;
 
-type Height = (d: number, z: number) => number;
+export type Height = (d: number, z: number) => number;
 type Look = (d: number, y: number, up: number) => { color: string; param: number };
 
 /** Ground beside the road, from the first distance to the last. */
@@ -60,15 +60,15 @@ const wall = (g: GeoBuilder, side: number, d: number, y: number, h: number, thic
 };
 
 /** Trees on a slope. Thickest near the road, where each one counts most. */
-const forest = (g: GeoBuilder, rng: Rng, side: number, n: number, from: number, to: number, h: Height, tall: [number, number], kinds: readonly Plant[] = LAND.wild): void => {
+export const forest = (g: GeoBuilder, rng: Rng, side: number, n: number, from: number, to: number, h: Height, tall: [number, number], kinds: readonly Plant[] = LAND.wild, where?: number): void => {
   for (let i = 0; i < n; i++) {
-    const d = from + (to - from) * rng.next() ** 1.5, z = -rng.range(0, CHUNK);
+    const d = from + (to - from) * rng.next() ** 1.5, z = where ?? -rng.range(0, CHUNK);
     // Further up they only need to close the slope, and bigger ones do so with fewer.
     grow(g, rng, kinds[rng.int(kinds.length)]!, side * d, z, rng.range(...tall) * (1 + 0.35 * ((d - from) / (to - from))), h(d, z) - 0.2);
   }
 };
 
-const boulders = (g: GeoBuilder, rng: Rng, side: number, n: number, from: number, to: number, h: Height, big: number): void => {
+export const boulders = (g: GeoBuilder, rng: Rng, side: number, n: number, from: number, to: number, h: Height, big: number): void => {
   for (let i = 0; i < n; i++) {
     const d = rng.range(from, to), z = -rng.range(2, CHUNK - 2), r = rng.range(0.35, 1) * big;
     g.as(FAC.ROCK, 0.2);
@@ -109,7 +109,7 @@ const gable = (g: GeoBuilder, side: number, x: number, z: number, w: number, l: 
 const ROOFS = ['#74291d', '#1f5240', '#2c4a66', '#5d6468', '#613626', '#8a3f29'];
 
 /** A small wooden house with a steep roof. */
-const hut = (g: GeoBuilder, rng: Rng, side: number, d: number, z: number, y: number): void => {
+export const hut = (g: GeoBuilder, rng: Rng, side: number, d: number, z: number, y: number): void => {
   const w = rng.range(6, 9), l = rng.range(7, 11);
   block(g, { side, x: d, z, w, l, y0: y - 1.5, h: 5.2, color: ['#8a5f3e', '#6f4c33', '#a57a52'][rng.int(3)]!, style: FAC.FLATS, seed: rng.range(0, 0.45) });
   gable(g, side, d, z, w, l, y + 3.7, 3.4, ROOFS[rng.int(ROOFS.length)]!, '#7a5438');
@@ -145,6 +145,7 @@ export const hillTown = (g: GeoBuilder, rng: Rng): void => {
         rooftop(g, rng, b);
       }
       // A balcony of carved wood along the upper floor.
+      screens(g, side, x - 1.12, z - L * 0.05, L * 0.9, 4.54, 0.84);
       g.detail(() => {
         g.as(FAC.CONCRETE, 0.6);
         g.box(side * (x - 0.6), 4.45, z - L / 2, 1.2, 0.18, L * 0.9, '#5a3f2a');
@@ -159,6 +160,127 @@ export const hillTown = (g: GeoBuilder, rng: Rng): void => {
     forest(g, rng, side, 46, 62, 150, hill, [12, 18]);
     if (rng.chance(0.7)) hut(g, rng, side, rng.range(52, 66), -rng.range(15, 130), hill(66, -80) + 0.5);
   }
+};
+
+/** A row of pinjrakari screens along a wall, and the roof edge of carved wood above it. */
+const screens = (g: GeoBuilder, side: number, d: number, z: number, l: number, y: number, h: number): void => {
+  const x = side * d;
+  g.as(FAC.LATTICE);
+  if (side > 0) g.quad([x, y, z - l], [x, y, z], [x, y + h, z], [x, y + h, z - l], '#7a4f30');
+  else g.quad([x, y, z], [x, y, z - l], [x, y + h, z - l], [x, y + h, z], '#7a4f30');
+};
+
+const TIN = ['#8d3527', '#9aa3a8', '#2f5e48', '#7d2f25', '#a4aaae', '#5f6d74'];
+/**
+ * A house of the valley: rubble below, old brick laced with timber above, a closed balcony of carved
+ * screens hung on the front, and a steep tin roof that snow slides off. d is its front wall.
+ */
+const kashmirHouse = (g: GeoBuilder, rng: Rng, side: number, d: number, z: number, y: number): void => {
+  const w = rng.range(9, 11.5), l = 3.6 * (3 + rng.int(2)), floors = 2 + rng.int(2), h = 3.15 * floors, top = y + 0.9 + h;
+  const wood = ['#5a3a24', '#6b472c', '#4a3020'][rng.int(3)]!, brick = LAND.bricks[rng.int(LAND.bricks.length)]!;
+  g.as(FAC.STONES);
+  g.box(side * (d + w / 2), y + 0.1, z - l / 2, w + 0.3, 1.6, l + 0.3, '#a9a296');
+  block(g, { side, x: d, z, w, l, y0: y + 0.9, h, color: brick, style: FAC.FLATS, seed: rng.range(0.52, 0.98) });
+  // Beams between the floors keep the walls together when the earth shakes.
+  g.as(FAC.CONCRETE, 0.6);
+  for (let k = 1; k <= floors; k++) g.box(side * (d + w / 2), y + 0.9 + k * 3.15 - 0.1, z - l / 2, w + 0.16, 0.2, l + 0.16, wood);
+  const by = y + 0.9 + 3.15 * (floors - 1), bl = l * 0.62, bz = z - l * 0.19, out = 1.35;
+  g.box(side * (d - out / 2), by - 0.02, bz - bl / 2, out, 0.22, bl, wood);
+  g.box(side * (d - out / 2 - 0.1), by + 2.72, bz - bl / 2, out + 0.4, 0.16, bl + 0.4, wood);
+  screens(g, side, d - out, bz, bl, by + 0.1, 1.0);
+  screens(g, side, d - out, bz, bl, by + 2.1, 0.55);
+  g.detail(() => {
+    g.as(FAC.CONCRETE, 0.6);
+    for (let k = 0; k <= 6; k++) g.box(side * (d - out), by + 1.35, bz - (bl * k) / 6, 0.14, 2.7, 0.14, wood);
+    // Brackets that carry it, and a pointed board along the eaves.
+    for (let k = 0; k <= 3; k++) g.bar([side * d, by - 1.1, bz - (bl * (k + 0.15)) / 3.3], [side * (d - out + 0.15), by - 0.1, bz - (bl * (k + 0.15)) / 3.3], 0.07, wood);
+    g.box(side * (d - 0.72), top - 0.16, z - l / 2, 0.06, 0.34, l + 1.4, wood);
+  });
+  gable(g, side, d, z, w, l, top, rng.range(5.2, 6.6), TIN[rng.int(TIN.length)]!, wood);
+  // A window in the attic, with a roof of its own.
+  g.as(FAC.LATTICE);
+  for (const [at, turn] of [[z + 0.05, 1], [z - l - 0.05, -1]] as const) {
+    const m = side * (d + w / 2), a = m - turn * 1.1, b = m + turn * 1.1;
+    g.quad([a, top + 0.5, at], [b, top + 0.5, at], [b, top + 2.1, at], [a, top + 2.1, at], '#7a4f30');
+  }
+};
+
+const RICE = ['#e6c652', '#c9bd4a', '#f0cc5c', '#a9b145', '#f4c95a', '#d4bf4c'];
+const EARS = ['#f6ecb8', '#dde39c', '#fff2c4', '#e8dc98'];
+/** Where one terrace ends and the next one begins, m from the middle of the road. */
+const STEPS = [16, 28, 41, 55, 70, 87, 106];
+/** The floor of the Kashmir valley in September: apples ripe on one side, rice turning gold on the other. */
+export const valley = (g: GeoBuilder, rng: Rng, index: number): void => {
+  const level = (d: number): number => {
+    let k = 0;
+    while (k < STEPS.length - 1 && d >= STEPS[k + 1]!) k++;
+    return 0.1 + k * 0.62;
+  };
+  const far = 0.1 + (STEPS.length - 2) * 0.62;
+  const hill: Height = (d, z) => far + Math.max(0, d - 170) * 0.3 * (0.8 + 0.25 * wave(z, 1, 1.4)) + rough(z, d, 3) * Math.min(5, Math.max(0, d - 120) * 0.06);
+  for (const side of [-1, 1]) {
+    const orchard = (index % 2 === 0) === side < 0;
+    // Grass and a ditch between the rail and the trees that line the road.
+    ground(g, side, [BARRIER_D, 9.5, 12.4, 13.4, STEPS[0]!], (d) => (d < 9 ? -0.03 : d < 12 ? 0.05 : d < 14 ? -0.55 : 0.1), (d) => ({ color: '#6b7a40', param: d < 9 ? 0.6 : 0.1 }));
+    const houses: [number, number][] = [];
+    const n = index === 2 ? 3 : 1;
+    for (let k = 0; k < n; k++) houses.push([rng.range(22, index === 2 ? 26 : 44), -(12 + (k + rng.range(0.15, 0.6)) * ((CHUNK - 24) / n))]);
+    const free = (d: number, z: number, r: number): boolean => houses.every(([a, b]) => d < a - r - 2 || d > a + 12 + r || z > b + r + 1 || z < b - 17 - r);
+    for (const [d, z] of houses) {
+      kashmirHouse(g, rng, side, d, z, level(d) - 0.1);
+      grow(g, rng, 'chinar', side * (d + rng.range(-1, 4)), z + 7, rng.range(12, 16), level(d));
+    }
+    for (let k = 0; k + 1 < STEPS.length; k++) {
+      const a = STEPS[k]!, b = STEPS[k + 1]!, y = level(a), lo = side * a, hi = side * b, L = Math.min(lo, hi), R = Math.max(lo, hi);
+      for (let j = 0; j < 4; j++) {
+        const color = orchard ? ['#5f7a34', '#688238', '#587030'][rng.int(3)]! : RICE[rng.int(RICE.length)]!, bare = orchard ? 0.16 : rng.range(0, 0.06);
+        for (let q = j * 4; q < j * 4 + 4; q++) {
+          const z0 = -q * STEP, z1 = z0 - STEP;
+          g.as(FAC.TURF, bare);
+          g.quad([L, y, z0], [R, y, z0], [R, y, z1], [L, y, z1], color);
+          // The bank up to the next terrace.
+          g.as(FAC.TURF, 0.55);
+          if (side > 0) g.quad([hi, y, z1], [hi, y, z0], [hi + 0.3, y + 0.62, z0], [hi + 0.3, y + 0.62, z1], '#7d7348');
+          else g.quad([hi, y, z0], [hi, y, z1], [hi - 0.3, y + 0.62, z1], [hi - 0.3, y + 0.62, z0], '#7d7348');
+        }
+        if (!orchard && j) {
+          g.as(FAC.TURF, 0.35);
+          g.box(side * (a + b) / 2, y + 0.08, -j * 4 * STEP, b - a, 0.34, 0.7, '#76793f');
+        }
+      }
+    }
+    ground(g, side, [STEPS[STEPS.length - 1]!, 130, 170, 210, 260, 340, 440], hill, (d) => ({ color: d < 170 ? '#8a9040' : '#56663a', param: d < 170 ? 0.08 : 0.25 }));
+    if (orchard) {
+      wall(g, side, 14.7, 0, 0.95, 0.5);
+      // Planted in rows, and never quite in line.
+      for (let d = 18.5; d < 84; d += d < 50 ? 6 : 8.5) for (let z = 3; z < CHUNK; z += d < 50 ? 6.1 : 8.4) {
+        const x = d + rng.range(-0.6, 0.6), at = -z - rng.range(-0.6, 0.6);
+        if (free(x, at, 1.5) && !rng.chance(0.05)) grow(g, rng, 'apple', side * x, at, rng.range(4.3, 5.6), level(x) - 0.05);
+      }
+    } else {
+      // Ears of rice stand up at the edge of each field.
+      for (let k = 0; k < 4; k++) for (let i = 0; i < 44 - k * 6; i++) {
+        const d = STEPS[k]! + rng.next() ** 2 * 7 + 0.4, z = -rng.range(0, CHUNK);
+        if (free(d, z, 0.4)) g.plant('reeds', side * d, level(d) - 0.12, z, rng.range(0.85, 1.25), EARS[rng.int(EARS.length)]!, rng.chance(0.5));
+      }
+      for (let i = 0; i < 5; i++) {
+        const d = rng.range(34, 100), z = -rng.range(5, CHUNK - 5);
+        if (free(d, z, 5)) grow(g, rng, rng.chance(0.6) ? 'willow' : 'chinar', side * d, z, rng.range(8, 12), level(d) - 0.1);
+      }
+    }
+    // Poplars along the road, a plane tree here and there, and long rows of them out in the fields.
+    for (let z = 4; z < CHUNK; z += 7.4) {
+      if (rng.chance(0.14)) continue;
+      const big = rng.chance(0.13), at = -z - rng.range(-0.7, 0.7);
+      grow(g, rng, big ? 'chinar' : 'poplar', side * rng.range(10.9, 11.6), at, big ? rng.range(11, 14) : rng.range(14, 21), 0);
+    }
+    for (const d of [109, 158]) for (let z = 2; z < CHUNK; z += 6.2) if (rng.chance(0.72)) grow(g, rng, 'poplar', side * (d + rng.range(-1, 1)), -z, rng.range(15, 22), hill(d, -z) - 0.2);
+    forest(g, rng, side, 60, 190, 330, hill, [15, 23]);
+    scrub(g, rng, side, 8.6, 10.6, 26);
+    poles(g, side * 14.1, '#5b4a3a');
+    if (index === 0) milestone(g, side * 9.3, -48);
+  }
+  if (index === 1) board(g, -1, 8.9, -96, 3.3, 1);
 };
 
 /** Deodars on a slope. On the left a stone wall holds the hill back, on the right it falls to a stream. */

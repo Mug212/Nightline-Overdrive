@@ -46,12 +46,16 @@ export const world = {
   uFogCol: { value: new Color() },
   uFogGlow: { value: new Color() },
   uFogD: { value: 0.003 },
+  /** Mist close to the ground, 0 to 1. */
+  uMist: { value: 0 },
   uSunDir: { value: new Vector3(0, 1, 0) },
   uLampCol: { value: new Color() },
   /** 0 by day, 1 at night: lit windows, signs, lamps. */
   uNight: { value: 1 },
   uWet: { value: 0 },
   uSnow: { value: 0 },
+  /** Snow on the lanes themselves. Less than uSnow where the plough has been. */
+  uRoadSnow: { value: 0 },
   uFlash: { value: 0 },
   uRain: { value: 0 },
   /** 1 with an open sun, 0 under closed cloud: how sharp its mirror image on the road is. */
@@ -141,11 +145,13 @@ uniform float uFlip;
 uniform vec3 uFogCol;
 uniform vec3 uFogGlow;
 uniform float uFogD;
+uniform float uMist;
 uniform vec3 uSunDir;
 uniform vec3 uLampCol;
 uniform float uNight;
 uniform float uWet;
 uniform float uSnow;
+uniform float uRoadSnow;
 uniform float uFlash;
 uniform float uRain;
 uniform float uChop;
@@ -178,10 +184,12 @@ float nlNoise(highp vec2 p) {
   return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r;
 }
 
-vec3 nlFog(vec3 col, vec3 p, vec3 eye) {
-  vec3 d = p - eye;
+// d is the way from the eye to the spot, y how high above the road it lies.
+vec3 nlFog(vec3 col, vec3 d, float y) {
   float dist = length(d);
   float f = 1.0 - exp(-uFogD * uFogD * dist * dist);
+  // Morning mist lies in the fields and between the trees, and the tops stand clear of it.
+  f = max(f, uMist * smoothstep(40.0, 420.0, dist) * exp(-max(y, 0.0) * 0.055));
   float glow = pow(max(dot(d / dist, vec3(uSunDir.x, uSunDir.y * uFlip, uSunDir.z)), 0.0), 6.0);
   return mix(col, uFogCol + uFogGlow * glow + uFlash * vec3(0.10, 0.12, 0.17), f);
 }

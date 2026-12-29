@@ -38,9 +38,10 @@ export const leafDepth = (): MeshDepthMaterial =>
     vFac = aFac;
     if (${isPlant}) {
       float across = normal.x / normal.z * 10.0;
-      transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * across;
+      nlFoot = position.y - aFac.z;
+      nlAdd = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * across;
       // Back from the light by half the crown, so no tree lies in its own shadow. Its foot stays put.
-      transformed -= vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * min(abs(across), aFac.z * 0.5) * 0.8;
+      nlAdd -= vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * min(abs(across), aFac.z * 0.5) * 0.8;
     }`, `centroid varying vec4 vFac; ${LEAF_PARS}`, leafCut);
 
 /**
@@ -58,8 +59,9 @@ export const worldMaterial = (): MeshStandardMaterial => {
       varying vec4 vFac;
       varying vec3 vFacN;
       uniform sampler2D uAtlas;
-      uniform sampler2D uRock, uStones, uTurf, uSoil;
+      uniform sampler2D uRock, uStones, uTurf, uSoil, uAsphalt, uBrick, uConcrete;
       vec3 wGlow;
+      vec2 wLean;
       float wSnowTop, wPud, wDamp;
       ${MIRROR_PARS}
 
@@ -118,6 +120,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
     surface: /* glsl */ `
       wGlow = vec3(0.0);
       wPud = wDamp = 0.0;
+      wLean = vec2(0.0);
       float st = vFac.z;
       vec2 uv = vFac.xy;
       float seed = vFac.w;
@@ -127,12 +130,13 @@ export const worldMaterial = (): MeshStandardMaterial => {
       if (${is(FAC.TURF)}) uv = vec2(vNlP.x, along) * 0.25;
       // Taken here, because a rate of change inside a branch forces the card to run every branch.
       vec2 uvx = dFdx(uv), uvy = dFdy(uv);
+      vec4 wide_ = vec4(dFdx(vec2(vNlP.x, along)), dFdy(vec2(vNlP.x, along))) / 1.2;
       vec2 fw = max(abs(uvx) + abs(uvy), vec2(0.0001));
       // The line of sight in the wall's own axes: along it, up, and into the building.
       vec3 axis = abs(vFacN.x) > 0.5 ? vec3(0.0, 0.0, -sign(vFacN.x)) : vec3(sign(vFacN.z), 0.0, 0.0);
       vec3 dir = normalize(vec3(vNlP.x, vNlP.y * uFlip, vNlP.z) - vec3(cameraPosition.x, cameraPosition.y * uFlip, cameraPosition.z));
       vec3 local = vec3(dot(dir, axis), dir.y, max(-dot(dir, vFacN), 0.02));
-      wSnowTop = uSnow * step(nlDeep(vNlP), 0.0) * smoothstep(0.55, 0.9, vFacN.y) * (st < 11.5 || st > 16.5 ? 1.0 : 0.0) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
+      wSnowTop = uSnow * step(nlDeep(vNlP), 0.0) * smoothstep(0.55, 0.9, vFacN.y + (st > 18.5 && st < 19.5 ? 0.42 : 0.0)) * (st < 11.5 || st > 16.5 ? 1.0 : 0.0) * (st > 3.5 && st < 4.5 ? 0.0 : 1.0);
       if (${is(FAC.OFFICE)} || ${is(FAC.FLATS)} || ${is(FAC.TOWER)}) {
         vec2 cell = ${is(FAC.OFFICE)} ? vec2(3.0, 3.7) : (${is(FAC.TOWER)} ? vec2(1.7, 3.9) : vec2(3.6, 3.15));
         vec4 win = ${is(FAC.OFFICE)} ? vec4(0.05, 0.95, 0.24, 0.90) : (${is(FAC.TOWER)} ? vec4(0.03, 0.97, 0.05, 0.96) : vec4(0.26, 0.74, 0.27, 0.80));
@@ -144,15 +148,17 @@ export const worldMaterial = (): MeshStandardMaterial => {
         float blur = smoothstep(0.25, 0.75, max(w.x, w.y));
         float glass = mix(e0.x * e0.y, area, blur);
         // Weathered wall: broad stains, fine grain, and a line at each floor.
-        float grime = nlNoise(uv * vec2(0.35, 0.09) + seed * 9.0) * 0.6 + nlNoise(uv * 1.9 + seed) * 0.4;
-        diffuseColor.rgb *= 0.66 + 0.55 * grime;
+        float grime = nlNoise(uv * vec2(0.35, 0.09) + seed * 9.0);
+        // Old brick or plaster, with its own relief.
+        bool bricks = ${is(FAC.FLATS)} && seed >= 0.5;
+        vec2 cut = bricks ? vec2(1.0 / 1.8) : vec2(1.0 / 3.0);
+        vec3 skin = bricks ? textureGrad(uBrick, uv * cut, uvx * cut, uvy * cut).rgb : textureGrad(uConcrete, uv * cut, uvx * cut, uvy * cut).rgb;
+        wLean = (skin.rg * 2.0 - 1.0) * (bricks ? 1.0 : 1.6);
+        diffuseColor.rgb *= (0.70 + 0.46 * grime) * 2.0 * skin.b;
+        // Rain washes soot down from the sills and the roof edge.
+        diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.52, 0.80, nlNoise(vec2(uv.x * 2.6, uv.y * 0.16) + seed * 5.0));
         diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.05, 0.0, abs(fr.y - 0.06)) * (1.0 - blur);
         if (${is(FAC.FLATS)}) {
-          float brick = step(0.5, seed);
-          vec2 b = vec2(uv.x * 4.2 + 0.5 * floor(uv.y * 13.0), uv.y * 13.0);
-          vec2 bf = fract(b);
-          float joint = max(step(bf.x, 0.06), step(bf.y, 0.14));
-          diffuseColor.rgb *= mix(1.0, mix(0.82 + 0.3 * nlHash(floor(b)), 1.25, joint), brick * exp(-dist * 0.03));
           // Balconies on some columns.
           float bal = step(0.66, nlHash(vec2(id.x, seed * 31.0)));
           float rail = bal * step(fr.y, 0.24) * step(0.10, fr.x) * step(fr.x, 0.90);
@@ -177,9 +183,21 @@ export const worldMaterial = (): MeshStandardMaterial => {
         float mull = ${is(FAC.TOWER)} ? 0.0 : step(abs(fr.x - 0.5), 0.018) * (1.0 - blur);
         glass *= 1.0 - mull;
         vec3 pane = mix(vec3(0.20, 0.26, 0.31), vec3(0.34, 0.33, 0.30), seed) * (0.75 + 0.5 * r);
+        // Behind the glass: blinds let down as far as somebody liked, or curtains drawn to the sides.
+        vec2 at = (fr - win.xz) / (win.yw - win.xz);
+        float r3 = nlHash(id * 1.3 + seed * 17.0 + 2.0);
+        float cloth = ${is(FAC.TOWER)} ? 0.0 : r3 < 0.55 ? step(1.0 - r3 * 1.5, at.y) * step(0.12, r3) : r3 < 0.80 ? step(0.60, abs(at.x - 0.5) * 2.0) : 0.0;
+        cloth = mix(cloth, 0.3, blur);
+        vec3 linen = mix(vec3(0.46, 0.43, 0.37), vec3(0.30, 0.32, 0.34), step(0.5, fract(r * 7.0))) * (0.84 + 0.16 * sin((r3 < 0.55 ? at.y * 90.0 : at.x * 60.0)) * exp(-dist * 0.05));
+        pane = mix(pane, linen, cloth);
+        // The frame round each pane, in white or dark paint.
+        vec2 rim = vec2(0.055) / (cell * (win.yw - win.xz));
+        float frame = ${is(FAC.FLATS)} ? (1.0 - step(rim.x, at.x) * step(at.x, 1.0 - rim.x) * step(rim.y, at.y) * step(at.y, 1.0 - rim.y)) * (1.0 - blur) : 0.0;
+        pane = mix(pane, fract(seed * 9.0) > 0.4 ? vec3(0.50, 0.49, 0.46) : vec3(0.06, 0.055, 0.05), frame);
         diffuseColor.rgb = mix(diffuseColor.rgb, pane * reveal, glass);
-        roughnessFactor = mix(0.92, 0.07 + 0.10 * r, glass);
-        metalnessFactor = glass * 0.88;
+        roughnessFactor = mix(0.92, mix(0.07 + 0.10 * r, 0.6, frame), glass);
+        metalnessFactor = glass * mix(0.88, 0.22, max(cloth, frame));
+        wLean *= 1.0 - glass;
         wGlow += inside * glass * reveal * mix(lit, rate, blur) * uNight * 1.15;
       } else if (${is(FAC.SHED)}) {
         // The seed also says what the steel is: 0 a factory wall, 2 a freight container, 4 a roller door, 6 welded plates, 8 a tin roof.
@@ -306,7 +324,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
         wDamp = seed * uWet * (1.0 - uSnow);
         // Close up: stones in the asphalt, or lumps in the snow and the ruts of whoever drove here.
         float closeUp = smoothstep(34.0, 6.0, dist);
-        float stones = nlNoise(vec2(vNlP.x * 24.0, along * 23.893333)) * 0.6 + nlNoise(vec2(vNlP.x * 9.0, along * 8.96)) * 0.4;
+        float stones = textureGrad(uAsphalt, vec2(vNlP.x, along) / 1.2, wide_.xy, wide_.zw).b;
         float lumps = nlNoise(vec2(vNlP.x * 1.9, along * 1.92)) * 0.55 + stones * 0.2 * closeUp + n * 0.35;
         float rut = seed * smoothstep(0.30, 0.10, abs(abs(abs(vNlP.x) - 11.4) - 0.8) + (lumps - 0.5) * 0.12) * step(abs(vNlP.x), 15.5);
         vec3 snow = vec3(0.72, 0.76, 0.82) * (0.74 + 0.36 * lumps);
@@ -331,8 +349,10 @@ export const worldMaterial = (): MeshStandardMaterial => {
       } else if (${is(FAC.CONCRETE)}) {
         // A seed over 2 means kerb stones painted in black and yellow.
         if (seed > 1.99) diffuseColor.rgb = mix(vec3(0.05), vec3(0.62, 0.42, 0.04), mix(step(0.5, fract(uv.x)), 0.5, smoothstep(0.25, 0.8, fw.x)));
-        float n = nlNoise(vec2(uv.x * 0.7, uv.y * 0.22) + seed) * 0.6 + nlNoise(uv * 6.0) * 0.4;
-        diffuseColor.rgb *= 0.68 + 0.55 * n;
+        float n = nlNoise(vec2(uv.x * 0.7, uv.y * 0.22) + seed) * 0.6 + 0.2;
+        vec3 skin = textureGrad(uConcrete, uv / 1.5 + seed * 3.0, uvx / 1.5, uvy / 1.5).rgb;
+        wLean = (skin.rg * 2.0 - 1.0) * 2.2 * step(abs(vFacN.y), 0.5);
+        diffuseColor.rgb *= (0.66 + 0.56 * n) * (3.4 * skin.b - 0.7);
         // Rain streaks run down from every joint.
         diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.55, 0.8, nlNoise(vec2(uv.x * 3.0, uv.y * 0.2) + seed * 3.0));
         diffuseColor.rgb *= mix(1.0, 0.68, uWet);
@@ -353,6 +373,14 @@ export const worldMaterial = (): MeshStandardMaterial => {
         float bare = smoothstep(0.42, 0.58, seed + (patches - 0.5) * 0.9 * (1.0 - abs(seed * 2.0 - 1.0)) - (grass.g - 0.25) * 0.5);
         diffuseColor.rgb = mix(mix(vec3(dot(grass, vec3(0.35, 0.5, 0.15))), grass, 0.62) * diffuseColor.rgb * vec3(2.5, 2.45, 2.7), earth * mix(vec3(0.42), diffuseColor.rgb, 0.6) * 2.5, bare) * (0.55 + 0.75 * bulk) * (0.8 + 0.4 * patches);
         diffuseColor.rgb *= mix(1.0, 0.62, uWet);
+        // Deep below the road the woods stand so close that hardly any snow shows between them.
+        float woods = uSnow * smoothstep(0.16, 0.30, bulk * 0.45 + patches * 0.55 - 0.05) * max(smoothstep(-32.0, -58.0, vNlP.y), smoothstep(80.0, 130.0, abs(vNlP.x)) * smoothstep(8.0, -4.0, vNlP.y));
+        if (woods > 0.01) {
+          // Seen from afar: rows of crowns, dark below and dusted white on top.
+          float crowns = nlNoise(vec2(vNlP.x * 0.34, along * 0.32)) * 0.55 + nlNoise(vec2(vNlP.x * 0.95, along * 0.9066667)) * 0.45;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.006, 0.012, 0.010), vec3(0.075, 0.092, 0.105), smoothstep(0.44, 0.86, crowns)), woods);
+          wSnowTop *= 1.0 - woods;
+        }
         roughnessFactor = 0.96;
       } else if (${is(FAC.ROCK)}) {
         vec2 q = uv * 0.125;
@@ -368,6 +396,16 @@ export const worldMaterial = (): MeshStandardMaterial => {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.10, 0.04), 0.55 * smoothstep(0.55, 0.85, nlNoise(uv * vec2(0.6, 1.3) + 9.0)));
         diffuseColor.rgb *= mix(1.0, 0.6, uWet);
         roughnessFactor = mix(0.95, 0.5, uWet);
+      } else if (${is(FAC.LATTICE)}) {
+        // Pinjrakari: thin laths of walnut laid into stars, with the dark of the room behind.
+        vec2 q = uv / 0.34, lathe = fw / 0.34;
+        vec2 a = abs(fract(q) - 0.5), b = abs(fract(vec2(q.x + q.y, q.x - q.y)) - 0.5), c = abs(fract(q * 0.25) - 0.5);
+        float soft = max(lathe.x, lathe.y);
+        float lath = max(smoothstep(0.07 + soft, 0.07, 0.5 - max(a.x, a.y)), smoothstep(0.08 + soft, 0.08, 0.5 - max(b.x, b.y)));
+        lath = mix(max(lath, smoothstep(0.035 + soft * 0.25, 0.035, 0.5 - max(c.x, c.y))), 0.55, smoothstep(0.35, 0.9, soft));
+        diffuseColor.rgb = mix(vec3(0.018, 0.014, 0.012), diffuseColor.rgb * (0.7 + 0.6 * nlNoise(uv * vec2(3.0, 14.0))), lath);
+        wGlow += vec3(1.0, 0.62, 0.30) * (1.0 - lath) * 0.22 * uNight;
+        roughnessFactor = 0.8;
       } else if (${is(FAC.TILE)}) {
         vec2 q = uv / vec2(1.25, 0.82), qf = abs(fract(q) - 0.5), qw = fw / vec2(1.25, 0.82);
         float joint = max(smoothstep(0.485 - qw.x, 0.5, qf.x), smoothstep(0.475 - qw.y, 0.5, qf.y)) * exp(-dist * 0.03);
@@ -384,7 +422,7 @@ export const worldMaterial = (): MeshStandardMaterial => {
         highp vec2 p = vec2(vNlP.x, uSlow - vNlP.z);
         vec2 rip = vec2(nlNoise(p * 0.6 + uTime * 0.8), nlNoise(p * 0.546667 - uTime * 0.7 + 8.0)) - 0.5;
         normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.22, 0.0, rip.y * 0.22, 0.0)).xyz);
-      }`,
+      } else normal = normalize(normal + (viewMatrix * vec4(axis * wLean.x + vec3(0.0, wLean.y * uFlip, 0.0), 0.0)).xyz);`,
     emissive: /* glsl */ `
       totalEmissiveRadiance += wGlow * uPulse;
       if (uRefl > 0.0 && wDamp > 0.02 && dist < 110.0) {
@@ -410,7 +448,9 @@ export const leafMaterial = (): MeshStandardMaterial => {
       if (${isPlant}) {
         // Out from the axis, square to the line of sight, and a little to and fro in the wind.
         float sway = sin(uTime * 1.7 + position.x * 0.7 + position.z * 0.3) * 0.012 * aFac.z * step(3.0, aFac.z);
-        transformed += normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * (normal.x / normal.z * 10.0 + sway);
+        nlAdd = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])) * (normal.x / normal.z * 10.0 + sway);
+        nlFree = true;
+        nlFoot = position.y - aFac.z;
         transformedNormal = (viewMatrix * vec4(viewMatrix[0][2] * 0.6, 0.6 * uFlip, viewMatrix[2][2] * 0.6, 0.0)).xyz;
       }`,
     fragmentPars: `centroid varying vec4 vFac; varying vec3 vFacN; uniform sampler2D uShape; ${LEAF_PARS}`,
@@ -427,9 +467,11 @@ export const leafMaterial = (): MeshStandardMaterial => {
         up = facing.y;
         // Dark needles take in more light than a flat picture of them does.
         diffuseColor.rgb *= leaf.rgb * mix(1.55, 0.95, smoothstep(0.02, 0.16, leaf.g));
+        // Bark, told from leaves by its red, stays dark. Apples are redder still.
+        diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(1.24, 1.42, leaf.r / max(leaf.g, 0.004)) * smoothstep(3.6, 2.6, leaf.r / max(leaf.g, 0.004)));
         // Lime and red earth on the foot of the trunk.
         if (fract(kind) > 0.4 && vFac.z < 1.5) diffuseColor.rgb = (vFac.z > 1.12 || vFac.z < 0.4 ? vec3(0.36, 0.075, 0.04) : vec3(0.62, 0.60, 0.55)) * (0.7 + 0.5 * nlNoise(vFac.xy * vec2(900.0, 700.0)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86), uSnow * smoothstep(-0.30, 0.28, up + (k.b - 0.6) * 0.8) * 0.94);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86), uSnow * smoothstep(-0.38, 0.20, up + (k.b - 0.6) * 0.8) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.72, uWet);
       } else {
         float n;
@@ -456,6 +498,8 @@ export const leafMaterial = (): MeshStandardMaterial => {
     lit: /* glsl */ `
       if (plant) {
         reflectedLight.indirectDiffuse *= 0.72 + 0.42 * facing.y;
+        // A crown is no mirror, not even against a low sun.
+        reflectedLight.directSpecular *= 0.12;
         #if NUM_DIR_LIGHTS > 0
         // Leaves with the sun behind them glow, most where the crown is thin.
         reflectedLight.directDiffuse += nlSun * nlBody * vec3(1.25, 1.20, 0.55) * (0.31831 * nlOpen * facing.z * (0.16 + 0.55 * max(-nlNl, 0.0)) * (1.0 - uSnow));

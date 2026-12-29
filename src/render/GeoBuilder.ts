@@ -10,6 +10,8 @@ export const FAC = {
   TUBE: 14, FLASH: 15, TILE: 16,
   /** Cliffs, dry stone walls, and open country: grass where the parameter is 0, bare earth where it is 1. */
   ROCK: 17, STONES: 18, TURF: 19,
+  /** The carved wooden screens of Kashmir. */
+  LATTICE: 20,
 } as const;
 
 /** idx lists the corners of each triangle. Every face has corners of its own, so there is nothing to merge later. */

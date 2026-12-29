@@ -1,12 +1,14 @@
 """
 Packs the raw layers of trees.py into two small pictures for the game.
-trees.webp: colour, darkened inside the crown, with the outline in alpha.
-shape.webp: which way each spot faces (red across, green up) and how open to the sky it is (blue).
+trees.avif: colour, darkened inside the crown, with the outline in alpha.
+shape.avif: which way each spot faces (red across, green up) and how open to the sky it is (blue).
 Usage: python sheet.py <raw folder> <asset folder>
 """
 import sys
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
+
+from pack import store
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 W, H = 2048, 1024
@@ -15,13 +17,27 @@ PLACE = {
     'deodar': (0, 0, 256, 512), 'spruce': (256, 0, 256, 512), 'kail': (512, 0, 256, 512), 'poplar': (768, 0, 256, 512),
     'eucalyptus': (1024, 0, 256, 512), 'snag': (1280, 0, 256, 512), 'bamboo': (1536, 0, 256, 384), 'reeds': (1536, 388, 256, 124),
     'bush': (1792, 0, 256, 150), 'oleander': (1792, 154, 256, 156), 'grass': (1792, 314, 256, 128),
-    'neem': (0, 512, 512, 512), 'chinar': (512, 512, 512, 512), 'willow': (1024, 512, 512, 432),
+    'neem': (0, 512, 512, 512), 'chinar': (512, 512, 512, 512), 'willow': (1024, 512, 512, 432), 'apple': (1536, 512, 512, 432),
 }
 
 
 def srgb(c):
     c = np.clip(c, 0, 1)
     return np.where(c < 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def crown(a, soft):
+    """Which way the crown as a whole faces: out at its edges, at us in the middle. Single leaves alone only sparkle."""
+    fy, fx = np.fft.fftfreq(a.shape[0] * 2)[:, None], np.fft.fftfreq(a.shape[1] * 2)[None]
+    wide = np.zeros((a.shape[0] * 2, a.shape[1] * 2))
+    wide[:a.shape[0], :a.shape[1]] = a
+    m = np.fft.ifft2(np.fft.fft2(wide) * np.exp(-2 * (np.pi * soft) ** 2 * (fx ** 2 + fy ** 2))).real[:a.shape[0], :a.shape[1]]
+    gy, gx = np.gradient(m)
+    k = soft * 2.2
+    return np.clip(np.dstack([-gx * k, gy * k]), -0.95, 0.95)
+
+
+LEAFY = {'apple': 22, 'poplar': 14, 'eucalyptus': 16, 'neem': 26, 'chinar': 26, 'willow': 22, 'bush': 12, 'oleander': 12}
 
 
 def bleed(img, a):
@@ -55,13 +71,20 @@ for name, (x, y, w, h) in PLACE.items():
         fit = lambda m: np.stack([np.asarray(Image.fromarray(m[..., i].astype(np.float32)).resize((w, h), Image.LANCZOS)) for i in range(m.shape[-1])], -1)
         c, n, o, a = fit(c), fit(n), fit(o[..., None])[..., 0], fit(a[..., None])[..., 0]
     a = np.clip(a, 0, 1)
-    c = bleed(np.clip(c, 0, 1) * (0.42 + 0.58 * np.clip(o, 0, 1) ** 0.8)[..., None], a)
+    nx, nz = np.clip(n[..., 0], -1, 1), np.clip(n[..., 2], -1, 1)
+    deep = 0.42 + 0.58 * np.clip(o, 0, 1) ** 0.8
+    if name in LEAFY:
+        lit = np.clip(c.mean(-1) / max(c.mean(), 1e-3), 0, 2) * a
+        out = crown(a, LEAFY[name]) * 0.75 + crown(lit, LEAFY[name] * 0.3) * 0.5
+        nx, nz = np.clip(nx * 0.38 + out[..., 0], -1, 1), np.clip(nz * 0.38 + out[..., 1], -1, 1)
+        deep = 0.36 + 0.84 * np.clip(o, 0, 1) ** 0.9
+    c = bleed(np.clip(c, 0, 1) * deep[..., None], a)
     # Blender looks along +Y: across is X, up is Z.
-    s = bleed(np.stack([np.clip(n[..., 0], -1, 1) * 0.5 + 0.5, np.clip(n[..., 2], -1, 1) * 0.5 + 0.5, np.clip(o, 0, 1)], -1), a)
+    s = bleed(np.stack([nx * 0.5 + 0.5, nz * 0.5 + 0.5, np.clip(o, 0, 1)], -1), a)
     col[y:y + h, x:x + w], alp[y:y + h, x:x + w], shp[y:y + h, x:x + w] = srgb(c), a, s
 img = Image.fromarray((np.dstack([col, alp]) * 255 + 0.5).astype(np.uint8), 'RGBA')
-img.save(f'{OUT}/trees.webp', quality=78, alpha_quality=70, method=6, exact=True)
-Image.fromarray((shp * 255 + 0.5).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS).save(f'{OUT}/shape.webp', quality=72, method=6)
+store(img, OUT, 'trees', 46)
+store(Image.fromarray((shp * 255 + 0.5).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS), OUT, 'shape', 44)
 show = Image.new('RGBA', (W, H), (150, 175, 205, 255))
 show.alpha_composite(img)
 show.convert('RGB').save(f'{RAW}/look.png')

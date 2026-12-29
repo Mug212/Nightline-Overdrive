@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areas, inMiles, landFor, langFor, localName, shopWords, signColour, thirdName, type Lang } from '../../src/config/places';
+import { areas, inMiles, landFor, langFor, localName, routeFor, shopWords, signColour, thirdName, type Lang } from '../../src/config/places';
 import { CITIES, distanceKm, searchCities } from '../../src/services/cities';
 import { ROADS } from '../../src/ui/WeatherPanel';
 
@@ -38,6 +38,13 @@ describe('places', () => {
       expect(Math.min(...CITIES.map((c) => distanceKm(a, c))), a.name).toBeLessThan(66);
     }
   });
+  it('sends only Gulmarg and the Pahalgam side over the pass', () => {
+    const at = (lat: number, lon: number): string[] => { const l = landFor('IN', { lat, lon }); return [l, routeFor(l)]; };
+    expect([at(34.05, 74.38), at(34.01, 75.31), at(34.3, 75.29)]).toEqual([['alpine', 'pass'], ['alpine', 'pass'], ['alpine', 'pass']]);
+    expect([at(34.08, 74.8), at(34.15, 77.58), at(28.61, 77.21)]).toEqual([['himalaya', 'plain'], ['himalaya', 'plain'], ['india', 'plain']]);
+    expect(landFor('CH', { lat: 34.05, lon: 74.38 })).toBe('temperate');
+  });
+
   it('countries get their own land, sign colour and unit', () => {
     expect([landFor('IN'), landFor('AE'), landFor('TH'), landFor('DE')]).toEqual(['india', 'desert', 'tropic', 'temperate']);
     expect([[34.08, 74.8], [34.15, 77.58], [31.1, 77.17], [27.33, 88.61], [28.61, 77.21], [32.73, 74.86], [30.73, 76.78]].map(([lat, lon]) => landFor('IN', { lat: lat!, lon: lon! }))).toEqual(['himalaya', 'himalaya', 'himalaya', 'himalaya', 'india', 'india', 'india']);

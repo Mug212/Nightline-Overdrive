@@ -3,7 +3,7 @@ import { mockHosts } from './hosts';
 
 interface Hook {
   place(name: string): void;
-  engine: { render: { clock(sim: unknown): number }; quality: { configure(setting: string, detected: string, dpr: number): void }; garage: { own: { credits: number; car: string; cars: string[] } }; sim: { player: { car: { id: string }; d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
+  engine: { render: { clock(sim: unknown): number; cars: { models: Map<string, { shapes: { triangles: number }; road: { body: { visible: boolean } } }> } }; quality: { configure(setting: string, detected: string, dpr: number): void }; garage: { own: { credits: number; car: string; cars: string[] } }; sim: { player: { car: { id: string }; d: number; v: number; nitro: number; crashed: boolean; s: number }; time: number }; drive: { steer: number; brake: boolean; nitro: boolean } };
   state(): { state: string; overlay: string };
   seed(n: number): void;
   difficulty(n?: number): void;
@@ -203,6 +203,42 @@ test('looking at every car and rim leaves nothing behind in the graphics card', 
   await page.locator('[data-car=coupe]').press('ArrowLeft');
   expect(errors).toEqual([]);
 });
+
+test('the coupe wears its detailed shape, except in Low', async ({ page }) => {
+  const errors = await boot(page);
+  await warmed(page);
+  const triangles = (tier: string): Promise<number> => page.evaluate(async (t) => {
+    const n = window.__NIGHTLINE__;
+    n.engine.quality.configure(t, t, 1);
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    const car = n.engine.render.cars;
+    return [...car.models.values()].filter((m) => m.road.body.visible).map((m) => m.shapes.triangles)[0] ?? 0;
+  }, tier);
+  for (const tier of ['high', 'medium']) {
+    expect(await triangles(tier)).toBeGreaterThan(50_000);
+    expect(await triangles(tier)).toBeLessThan(100_000);
+  }
+  expect(await triangles('low')).toBe(0);
+  expect(errors).toEqual([]);
+  expect(await logged(page)).toEqual([]);
+});
+
+for (const [what, answer] of [
+  ['is not there', { status: 404, body: 'gone' }],
+  ['is broken', { status: 200, contentType: 'model/gltf-binary', body: 'glTF but not really' }],
+] as const) {
+  test(`the coupe keeps its simple shape when the file ${what}`, async ({ page }) => {
+    await page.route(/coupe[^/]*\.glb/, (r) => (r.request().resourceType() === 'script' ? r.continue() : r.fulfill(answer)));
+    const errors = await boot(page);
+    await warmed(page);
+    expect(await page.evaluate(() => window.__NIGHTLINE__.engine.render.cars.models.size)).toBe(0);
+    expect(await page.evaluate(() => window.__NIGHTLINE__.log.list().map((e) => e.message).join())).toContain('car keeps its simple shape: coupe');
+    await startRun(page);
+    expect(await botMinute(page)).toBe(false);
+    expect(errors.filter((e) => !/404/.test(e))).toEqual([]);
+    expect(await logged(page)).toEqual([]);
+  });
+}
 
 test('says so when a quality chosen by hand is too much for the device', async ({ page }) => {
   const errors = await boot(page);
@@ -485,7 +521,7 @@ test('memory stays flat over ten minutes, inside the draw budget of Medium', asy
   expect(r.tris).toBeLessThan(300_000);
 });
 
-for (const place of ['Reykjavik', 'Mumbai', 'Srinagar']) test(`Low stays inside its draw budget in every district and view: ${place}`, async ({ page }) => {
+for (const place of ['Reykjavik', 'Mumbai', 'Srinagar', 'Gulmarg']) test(`Low stays inside its draw budget in every district and view: ${place}`, async ({ page }) => {
   await boot(page);
   const worst = await page.evaluate(async (place) => {
     const n = window.__NIGHTLINE__;

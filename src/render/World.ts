@@ -1,13 +1,14 @@
 import { type BufferGeometry, Group, type Material, Mesh } from 'three';
-import { BARRIER_D, CHUNK_LENGTH, type District, districtOf, ORDER } from '../config/road';
-import type { Land } from '../config/places';
+import { BARRIER_D, CHUNK_LENGTH, type District, districtOf, ORDER, type Pass, passPiece } from '../config/road';
+import { isHills, type Land } from '../config/places';
 import { Rng } from '../core/Rng';
 import { GeoBuilder, type Shape } from './GeoBuilder';
 import * as roadside from './roadside';
-import { fields, gorge, hillTown, meadow, pass, pineForest, treeTunnel } from './countryside';
+import { fields, gorge, hillTown, meadow, pass, pineForest, treeTunnel, valley } from './countryside';
+import { mountain } from './mountains';
 import { DRAW } from './uniforms';
 import { leafDepth, leafMaterial, worldMaterial } from './worldMaterial';
-import { bendDepth } from './bend';
+import { bendDepth, bendUniforms } from './bend';
 
 /** Four lamps, so the left-right lamp rhythm repeats exactly. */
 const CHUNK = CHUNK_LENGTH;
@@ -37,7 +38,7 @@ export class World {
   private trees: Mesh[] = [];
   private slots: number[] = [];
   private near: boolean[] = [];
-  private shapes = new Map<District, Shape[]>();
+  private shapes = new Map<string, Shape[]>();
   private count = MAX_CHUNKS;
   private detailed = 2;
   private first = 0;
@@ -68,9 +69,12 @@ export class World {
   }
 
   private raise(): void {
-    World.hills = this.land === 'himalaya';
+    World.hills = isHills(this.land);
     const rng = new Rng(this.seed);
-    for (const d of ORDER) this.shapes.set(d, Array.from({ length: VARIANTS }, (_, i) => buildChunk(rng, d, i, this.land)));
+    this.shapes.clear();
+    const high = this.land === 'alpine';
+    for (const d of high ? OPEN : ORDER) this.shapes.set(d, Array.from({ length: VARIANTS }, (_, i) => buildChunk(rng, d, i, this.land)));
+    if (high) for (const [kind, hill, n] of PASS) this.shapes.set(kind + hill, Array.from({ length: n }, (_, i) => buildPass(rng, kind, hill, i)));
   }
 
   /** Builds the roadside of another part of the world. Takes a moment, so only between runs. True when it did. */
@@ -117,6 +121,10 @@ export class World {
   }
 
   private shape(slot: number): Shape {
+    if (this.land === 'alpine') {
+      const p = passPiece(slot), own = p.kind === 'open' ? undefined : this.shapes.get(p.kind + p.hill);
+      if (own) return own[((slot % own.length) + own.length) % own.length]!;
+    }
     return this.shapes.get(districtOf(slot))![Math.max(0, (slot * 7 + (slot >> 2)) % VARIANTS)]!;
   }
 
@@ -145,6 +153,7 @@ export class World {
     const first = (this.first = Math.floor((s - Math.max(behind, BEHIND)) / CHUNK));
     const extra = Math.floor((s - BEHIND) / CHUNK) - first;
     this.total = Math.min(this.count + extra, MAX_CHUNKS);
+    bendUniforms.uPathWay.value.w = World.hills ? (this.count - 1) * CHUNK - BEHIND : 0;
     for (let k = 0; k < MAX_CHUNKS; k++) this.pool[k]!.visible = this.trees[k]!.visible = false;
     for (let i = 0; i < this.total; i++) {
       const slot = first + i;
@@ -186,9 +195,22 @@ export class World {
   }
 }
 
+/** The flat parts of the pass, and the pieces of the climb between them: how many of each kind. */
+const OPEN: readonly District[] = ['downtown', 'park'];
+const PASS: readonly [Pass, 1 | -1, number][] = [['ledge', 1, 2], ['enter', 1, 1], ['leave', 1, 1], ['before', 1, 1], ['hairpin', 1, 1], ['after', -1, 1], ['before', -1, 1], ['hairpin', -1, 1], ['after', 1, 1]];
+
+const buildPass = (rng: Rng, kind: Pass, hill: 1 | -1, index: number): Shape => {
+  roadside.setStyle('alpine');
+  const g = new GeoBuilder();
+  if (kind !== 'hairpin') roadside.lamps(g);
+  mountain(g, rng, kind, hill, index);
+  return g.build();
+};
+
 /** What the five kinds of roadside are in lands that have scenery of their own. */
 const SCENES: Partial<Record<Land, Partial<Record<District, (g: GeoBuilder, rng: Rng, index: number) => void>>>> = {
-  himalaya: { downtown: hillTown, midtown: pineForest, bridge: gorge, industrial: pass, park: meadow },
+  himalaya: { downtown: hillTown, midtown: valley, bridge: gorge, industrial: pass, park: pineForest },
+  alpine: { downtown: hillTown, park: meadow },
   india: { industrial: fields, park: treeTunnel },
 };
 
@@ -198,15 +220,15 @@ const buildChunk = (rng: Rng, kind: District, index: number, land: Land): Shape 
   const { edges, lamps, gantry, overpass, flat, LAND } = roadside;
   const g = new GeoBuilder();
   const own = SCENES[land]?.[kind];
-  const town = kind === 'downtown' || (kind === 'midtown' && land !== 'himalaya');
+  const town = kind === 'downtown' || (kind === 'midtown' && !isHills(land));
   // Nearest first and the wide ground last, so hidden pixels are never shaded.
   edges(g, kind, rng);
   lamps(g);
   (own ?? roadside[kind])(g, rng, index);
-  if (index === 1 && (town || land !== 'himalaya')) gantry(g, kind === 'bridge' ? 0 : 1 + (ORDER.indexOf(kind) % 2));
+  if (index === 1 && (town || !isHills(land))) gantry(g, kind === 'bridge' ? 0 : 1 + (ORDER.indexOf(kind) % 2));
   if (index === 2 && !own && (kind === 'midtown' || kind === 'industrial')) overpass(g);
   // Scenes in the hills bring ground of their own.
-  if (land !== 'himalaya' && kind !== 'bridge') {
+  if (!isHills(land) && kind !== 'bridge') {
     for (const side of [-1, 1]) flat(g, side * (BARRIER_D + 11.8), side * 420, -0.05, LAND.ground[kind], kind === 'park' ? -1 : 0.3);
   }
   return g.build();

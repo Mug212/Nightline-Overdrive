@@ -1,7 +1,7 @@
 import { PRESETS, WEATHER, type WeatherChoice, type WeatherKind } from '../config/weather';
 import { clamp } from '../core/math';
 import type { Region } from '../config/vehicles';
-import { areas, inMiles, type Land, landFor, langFor, localName, signColour, type SignText, thirdName } from '../config/places';
+import { areas, inMiles, isHills, type Land, landFor, langFor, localName, signColour, type SignText, thirdName } from '../config/places';
 import { type City, distanceKm, driveSideFor, nearestCities, regionFor } from './cities';
 import { moonPhase, sunAt } from './SunMoon';
 import type { WeatherSync } from './WeatherSync';
@@ -91,7 +91,7 @@ export class Outside {
   }
 
   region(): Region {
-    return this.land() === 'himalaya' ? 'hills' : regionFor(this.sync.place.country);
+    return isHills(this.land()) ? 'hills' : regionFor(this.sync.place.country);
   }
 
   side(setting: SideSetting): 1 | -1 {

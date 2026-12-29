@@ -84,7 +84,7 @@ describe('generated shapes', () => {
     expect(count(heroGeometry('coupe', 'QWERTYU'))).toBeGreaterThan(bare + 40);
   });
 
-  it.each(['temperate', 'india', 'desert', 'tropic', 'himalaya'] as const)('has a sound roadside: %s', (land) => {
+  it.each(['temperate', 'india', 'desert', 'tropic', 'himalaya', 'alpine'] as const)('has a sound roadside: %s', (land) => {
     const near: number[] = [], far: number[] = [];
     for (const s of new World(7, land).list()) {
       sound('chunk', s.near);
@@ -94,7 +94,8 @@ describe('generated shapes', () => {
       far.push(s.far.drawRange.count / 3 + green);
     }
     if (process.env.SIZES) console.info(land, 'near', near.map(Math.round).join(' '), '\nfar', far.map(Math.round).join(' '));
-    expect(near.length).toBe(15);
+    // The pass has one shape for each kind of piece and each side the mountain can be on.
+    expect(near.length).toBe(land === 'alpine' ? 16 : 15);
     expect(Math.max(...near)).toBeLessThan(17500);
     expect(Math.max(...far)).toBeLessThan(9500);
   });

@@ -33,7 +33,7 @@ export interface PlaceActions {
 }
 
 /** Places worth a drive, one tap away. All of them are in the bundled table. */
-export const ROADS = ['Srinagar', 'Gulmarg', 'Sonamarg', 'Manali', 'Mumbai', 'Delhi'] as const;
+export const ROADS = ['Srinagar', 'Gulmarg', 'Pahalgam', 'Sonamarg', 'Manali', 'Mumbai', 'Delhi'] as const;
 
 const presetIcon = (c: WeatherChoice): IconName => (c === 'live' ? 'pin' : skyIcon(PRESETS[c].kind, PRESETS[c].sunDeg));
 

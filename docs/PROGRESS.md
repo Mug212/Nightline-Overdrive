@@ -5,7 +5,7 @@
 - [x] **Phase 1: Feel.** Built and shown. The verdict: "feel is not that good", "looks very basic", make it harder, more realistic, with live weather and more camera views. The rework below is the answer
 - [x] **Phase 2: One beautiful kilometre.** Approved by the user on 2026-12-26, with one correction: in the cockpit the turning wheel hid the road. Fixed
 - [ ] **Phase 3: Sound and OVERDRIVE.** Built: music in layers that follow the combo, near-miss notes in key and on the beat, OVERDRIVE at x10. Named near misses, Slingshot and the Director are in. **Waiting for the user to listen**
-- [ ] **Phase 4: World.** Built: six weathers, sun and moon, live location, drive side by country, four cameras, tunnel, road works. Five kinds of land (temperate, India, desert, tropics, Himalaya) with their own streets, plants, traffic, boards and scripts. 25 kinds of traffic, 18 of them only on Indian roads. Eight player cars. Still missing: look-back and photo cameras
+- [ ] **Phase 4: World.** Built: six weathers, sun and moon, live location, drive side by country, four cameras, tunnel, road works. Six kinds of land (temperate, India, desert, tropics, the Kashmir valley, the snowy pass of Gulmarg and Pahalgam) with their own streets, plants, traffic, boards and scripts. 25 kinds of traffic, 18 of them only on Indian roads. Eight player cars. Still missing: look-back and photo cameras
 - [ ] **Phase 5: Game.** Built: Night Credits, eight cars, garage with Cars and Style, missions, speed control (automatic, pedal, pedal and gears), steering choice on the phone menu (thumb, buttons, tilt), pay and next goal on the results screen. **Gate waits for a person:** first load to buying a car without explanation. Still missing: gems, the shop with its test checkout
 - [ ] **Phase 6: Ship.** Gate: everything in SPEC section 14
 - [ ] **Phase 7: Second wave.** One at a time, order chosen by the user
@@ -16,13 +16,15 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 
 | What | Target | Measured |
 |---|---|---|
-| Fairness | a survivable path always exists | 1,000 seeds x 60 s at full difficulty: passes, a third each on dry, wet and snowy road, and a third each with the traffic of the world, India and the hills |
+| Fairness | a survivable path always exists | 1,000 seeds x 60 s at full difficulty: passes, a third each on dry, wet and snowy road, and a third each with the traffic of the world, India and the hills. 400 more seeds on the pass, no crash, above 140 km/h on average |
 | Frame rate, Medium | 60 | 60 drawn pictures a second on a quiet PC in eight scenes including Kashmir and India, longest pause 30 ms, with the picture scaled to 0.64 to 0.8 each way. 13 to 46, with pauses of about a second, while the PC is short of memory or another program uses the graphics chip |
 | Start to menu | under 10 s | 3 to 7 s on a quiet PC, over 45 s when it is out of memory |
-| Triangles, Low | 120k | enforced by test in Reykjavik, Mumbai and Srinagar |
+| Cost of the photo look and the curved road, Medium at 1280x720 | as little as possible | about 0.8 ms a frame more than on 2026-12-28 (10 to 12 ms before and after), nearly all of it in pixels |
+| Triangles, Low | 120k | enforced by test in Reykjavik, Mumbai, Srinagar and Gulmarg |
 | Triangles and calls, Medium | 300k, 150 | enforced by test from the chase camera. Cockpit in the rain: 281k seen in `perf.mjs`, not enforced |
-| JS, gzipped | 500 KB | 317 KB |
-| Whole website | 3 MB | 1.9 MB. The single file is 2.2 MB |
+| Player's coupe, whole car | under 100k triangles | 55,176, before 13,672. Enforced by test. Costs 0.5 to 0.9 ms a frame while driving on this laptop, 1.5 ms in the garage on High |
+| JS, gzipped | 500 KB | 365 KB, 21 KB of it the reader for GLB files |
+| Whole website | 3 MB | 2.4 MB. The single file is 2.9 MB, close to its limit: it carries pictures and models as text, a third larger |
 | First new car | about 20 minutes | 14 to 26 minutes, all four cars after 5 to 7 hours. Worked out with a bot that drives like a typical player, enforced by test |
 | Memory of the test browser | flat | about 0.8 GB, half of it for graphics, flat over ten tests in a row |
 | Restart | under 1 s | 0.5 s rolling start, enforced by test |
@@ -36,6 +38,8 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 - Nobody has listened to the sound or the music yet. They are only measured: no clipping, no broken samples, clean loop seams, four engines equally loud and different in tone.
 - A gamepad cannot move through the garage. It can only go back.
 - Two browser tests at once need more memory than this PC has free. Pages then crash. Use `--workers=1`.
+- Only the coupe has a detailed model. A second one of the same size would push the single file over 3 MB.
+- The frame rate on a GTX 1650 has not been measured, only on this Intel chip.
 - No real phone, no iPhone, no Firefox and no gamepad has been tried.
 - The weather comes from Open-Meteo's free service. That is fine for testing, but not for a site with ads (see `examples/weather-proxy`).
 
@@ -95,3 +99,12 @@ On the user's own laptop: Intel UHD graphics, 1920x1080 at 125 %, 120 Hz screen.
 | 2026-12-26 | "Famous roads" buttons in the weather panel | Kashmir can be driven from anywhere, with its live weather, without typing |
 | 2026-12-26 | Steering is chosen on the phone menu, one tap for tilt. It starts straight at however the phone is held, and falls back to the thumb if there is no sensor or no permission | The user asked for tilt. In the settings nobody found it |
 | 2026-12-26 | The fairness proof also covers a third of its seeds on hill roads with a 2.6 m wide sack lorry | New vehicles must not break the promise |
+| 2026-12-29 | Bark, leaves, rock, turf, brick, asphalt, clouds and peaks are rendered in Blender by our own scripts and stored as AVIF | Photo-like surfaces, and the whole website is still 1.9 MB. Browsers without AVIF (iOS before 16) keep the plain placeholder pictures |
+| 2026-12-29 | The road is a real curved line, laid out as points in a small picture that the vertex shader reads | Sums of sines cannot turn back on themselves. The sim still runs on a straight road |
+| 2026-12-29 | Gulmarg and Pahalgam (with Sonamarg) get their own land: eight hairpins of 166 degrees on a climb of 8.5 %, dense snowy firs and a drop of over 100 m | Asked for by the user |
+| 2026-12-29 | The car brakes for hairpins by itself in every drive mode, and traffic does too | Nobody could make a 41 m bend at 250 km/h, and a crash there would not be the player's fault. No obstacle stands within 300 m behind a hairpin |
+| 2026-12-29 | Hills sink into the haze near the end of the view | Hides where the last piece of land is cut off |
+| 2026-12-29 | Srinagar got a valley of orchards, rice terraces and brick houses. Its meadow moved up to the pass | Asked for by the user |
+| 2026-12-29 | Player cars can come from `assets/cars/<car id>.glb`, and the coupe does. The shape built in code stays as fallback, for Low, and for shadow and wet-road reflection | Asked for by the user. Low has 120k triangles for everything, and nobody sees the difference in a shadow |
+| 2026-12-29 | The coupe is modelled by `art/car.py` in Blender and thinned out from 79k to 55k triangles | No third-party assets. At 79k Medium went over its 300k budget in the rain, and side by side the two look the same |
+| 2026-12-29 | Paint is a `MeshPhysicalMaterial` with the values the user gave (`LACQUER` in `tuning.ts`), but lit by our own light model | One light for the whole world. The other finishes from the garage keep their own values |

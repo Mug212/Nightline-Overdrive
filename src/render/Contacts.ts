@@ -29,7 +29,7 @@ export class Contacts {
             vec2 grow = (vHalf + ${SOFT}) / vHalf;
             vAt = position.xz * (vHalf + ${SOFT});
             vec4 w = modelMatrix * instanceMatrix * vec4(position.x * grow.x, 0.0, position.z * grow.y, 1.0);
-            w.xy += nlBend(w.z);
+            w.xyz = nlBend(w.xyz);
             vec4 mv = viewMatrix * w;
             vFar = -mv.z;
             gl_Position = projectionMatrix * mv;

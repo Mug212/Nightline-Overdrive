@@ -1,4 +1,5 @@
-import { localName } from '../config/places';
+import { localName, routeFor } from '../config/places';
+import type { RouteId } from '../config/road';
 import { Sound } from '../audio/Sound';
 import { CONFIG } from '../config/config';
 import { TUNING } from '../config/tuning';
@@ -74,6 +75,7 @@ export class GameEngine {
   private sky: OutsideNow;
   private side: 1 | -1 = 1;
   private region: Region = 'world';
+  private route: RouteId = 'plain';
   private skyAge = 0;
   /** Kinds of picture whose cost is known. */
   private timed = new Map<string, { cost: number; scale: number; rough: boolean }>();
@@ -389,12 +391,12 @@ export class GameEngine {
 
   /** Takes over the sky, the signs and the drive side of the place, if they have changed. */
   private lookOutside(seconds: number): void {
-    const before = `${this.side}${this.region}`;
+    const before = `${this.side}${this.region}${this.route}`;
     this.applySide();
     const next = this.forced ?? this.outside.read(this.store.data.settings.weather);
     if (next.kind !== this.sky.kind || Math.abs(next.sunDeg - this.sky.sunDeg) > 0.5) this.setSky(seconds);
     this.showPlace();
-    if (`${this.side}${this.region}` !== before && this.fsm.state === 'MENU') this.fillMenuRoad();
+    if (`${this.side}${this.region}${this.route}` !== before && this.fsm.state === 'MENU') this.fillMenuRoad();
   }
 
   private fillMenuRoad(): void {
@@ -410,7 +412,9 @@ export class GameEngine {
     const side = this.outside.side(this.store.data.settings.side);
     if (this.runOptions.driveSide === undefined) this.side = side;
     this.region = this.runOptions.region ?? this.outside.region();
-    this.render.setRegion(this.region, this.runOptions.region === undefined ? this.outside.land() : ({ india: 'india', hills: 'himalaya', world: 'temperate' } as const)[this.region]);
+    const land = this.runOptions.region === undefined ? this.outside.land() : ({ india: 'india', hills: 'himalaya', world: 'temperate' } as const)[this.region];
+    this.route = this.runOptions.route ?? routeFor(land);
+    this.render.setRegion(this.region, land);
     // The driver sits next to the centre line.
     this.render.setSeat((this.runOptions.driveSide ?? side) === 1 ? -1 : 1);
   }
@@ -455,7 +459,7 @@ export class GameEngine {
   private resetSim(opts: SimOptions): number {
     const seed = this.nextSeed ?? (Date.now() ^ (performance.now() * 1000)) >>> 0;
     this.applySide();
-    this.sim.reset(seed, { driveSide: this.side, region: this.region, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, mode: this.store.data.settings.drive, ...opts });
+    this.sim.reset(seed, { driveSide: this.side, region: this.region, route: this.route, grip: this.sky.grip, wind: this.sky.wind, car: this.garage.own.car, mode: this.store.data.settings.drive, ...opts });
     this.sound.setEngine(this.sim.player.car.engine, false);
     this.bot.reset(this.sim);
     this.loop.reset();

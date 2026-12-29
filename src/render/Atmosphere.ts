@@ -1,3 +1,4 @@
+import { isHills, type Land } from '../config/places';
 import { Color, Vector3 } from 'three';
 import { WEATHER, type WeatherKind, type WeatherLook } from '../config/weather';
 import { clamp, lerp, smoothstep } from '../core/math';
@@ -30,6 +31,12 @@ export class Atmosphere {
   /** Street lamps, before the music gets to them. */
   readonly lamp = new Color();
   readonly sunDir = new Vector3();
+  /** The same when the road points forward. */
+  private sunHome = new Vector3();
+  private turned = 0;
+  /** Snow that lies all winter, and mist in the valleys. */
+  private drift = 0;
+  private misty = 0;
   readonly look: WeatherLook = { ...WEATHER.rain };
   /** 0 to 1. */
   night = 1;
@@ -82,6 +89,25 @@ export class Atmosphere {
     this.solve(this.t);
   }
 
+  setLand(land: Land): void {
+    this.drift = land === 'alpine' ? 0.85 : 0;
+    this.misty = isHills(land) ? 1 : 0;
+    this.solve(this.t);
+  }
+
+  /** The car has turned this far from forward, so the sun stands elsewhere for it. */
+  face(heading: number): void {
+    if (heading === this.turned) return;
+    this.turned = heading;
+    this.aim();
+  }
+
+  private aim(): void {
+    const { x, y, z } = this.sunHome, c = Math.cos(this.turned), s = Math.sin(this.turned);
+    this.sunDir.set(x * c + z * s, y, z * c - x * s);
+    world.uSunDir.value.copy(this.sunDir);
+  }
+
   private solve(t: number): void {
     const k = smoothstep(t);
     for (const key in this.look) {
@@ -112,10 +138,10 @@ export class Atmosphere {
     this.sunPower = lerp(0.22 * (1 - cover * 0.8), 3.6 * L.sun, smoothstep((deg + 1) / 8));
     // By night the key light is the moon, high on one side.
     const h = (Math.max(deg, 1.5) * Math.PI) / 180;
-    if (this.night > 0.6) this.sunDir.set(-0.45, 0.75, -0.48).normalize();
+    if (this.night > 0.6) this.sunHome.set(-0.45, 0.75, -0.48).normalize();
     else {
       const a = this.behind ? Math.PI + 0.62 : this.azimuth;
-      this.sunDir.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
+      this.sunHome.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
     }
     // The eye opens up for a low sun, which leaves whole streets in the shade.
     this.exposure = lerp(0.96, 1.3, this.night) * lerp(1, 1.12, cover * day) * (1 + 0.55 * gold * (1 - cover));
@@ -124,10 +150,14 @@ export class Atmosphere {
     world.uFogCol.value.copy(this.low).multiplyScalar(lerp(0.94, 0.85, this.night));
     world.uFogGlow.value.copy(this.glow);
     world.uFogD.value = lerp(L.fogDay, L.fogNight, this.night);
-    world.uSunDir.value.copy(this.sunDir);
+    this.aim();
     world.uNight.value = lamps;
     world.uWet.value = L.wet;
-    world.uSnow.value = L.snow;
+    world.uSnow.value = Math.max(L.snow, this.drift);
+    // The pass is ploughed, so by fair weather only thin patches are left on the lanes.
+    world.uRoadSnow.value = Math.max(L.snow, this.drift * 0.2);
+    // Mist rises from wet fields when the sun is low and the air is still.
+    world.uMist.value = this.misty * (0.10 + 0.5 * gold) * (1 - L.rain) * (1 - 0.7 * cover);
     world.uRain.value = L.rain;
     world.uSunHard.value = smoothstep((L.sun - 0.12) / 0.5);
     // The eye takes the brightest thing for white, and under snow that is the ground.

@@ -1,7 +1,7 @@
 import {
   BackSide, DirectionalLight, DoubleSide, FrontSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, type Material, type Mesh, PCFShadowMap, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
-import { headingAt } from '../config/road';
+import { headingAt, route } from '../config/road';
 import { type Look, option } from '../config/style';
 import type { Land, SignText } from '../config/places';
 import type { PlayerCar, Region } from '../config/vehicles';
@@ -22,6 +22,7 @@ import { Glows } from './Glows';
 import { GroundLight } from './GroundLight';
 import { Jets } from './Jets';
 import { ambient } from './light';
+import type { Models } from './models';
 import { Lightning } from './Lightning';
 import { output } from './output';
 import { Particles } from './Particles';
@@ -123,6 +124,7 @@ export class GameRenderer {
     this.road = new RoadMesh();
     this.world = new World(7, land);
     this.sky.setLand(land);
+    this.air.setLand(land);
     this.events = new Events(this.world.material, this.world.depth);
     const sh = this.sun.shadow;
     Object.assign(sh.camera, { left: -26, right: 26, top: 78, bottom: -20, near: 1, far: 260 });
@@ -161,6 +163,7 @@ export class GameRenderer {
     }
     if (!this.world.setLand(land)) return;
     this.sky.setLand(land);
+    this.air.setLand(land);
     this.fresh = this.moved = true;
   }
 
@@ -335,6 +338,12 @@ export class GameRenderer {
     this.jets.dress(car, option('flame', look.flame));
   }
 
+  /** The detailed cars that came. The rest keep the shapes they have. now: false waits for the next visit to the garage. */
+  setModels(models: Models, now: boolean): void {
+    this.cars.setModels(models, now);
+    this.fresh = true;
+  }
+
   /** -1 when the driver sits on the left, 1 on the right. */
   setSeat(seat: 1 | -1): void {
     this.camera.seat = this.cockpit.seat = seat;
@@ -350,7 +359,10 @@ export class GameRenderer {
     world.uPulse.value = 1 + this.over * (0.1 + 1.3 * this.beat);
     world.uLampCol.value.copy(air.lamp).multiplyScalar(world.uPulse.value);
     this.lightning.update(dt, air.look.thunder);
-    this.sky.setHeading(headingAt(s));
+    const heading = headingAt(s), free = route.id === 'pass';
+    // In a hairpin the sun has to swing round the car. On other roads it stays where it looks best.
+    air.face(free ? heading : 0);
+    this.sky.setHeading(heading, this.scene, free);
     this.sky.update();
     // Paint and glass reflect the new sky halfway through the change and again at the end.
     if ((this.bakeAt -= dt) <= 0) {

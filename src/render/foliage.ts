@@ -1,5 +1,5 @@
 /**
- * The plants in src/assets/trees.webp. Each one is a flat card that turns toward the eye, so a whole
+ * The plants in src/assets/trees.avif. Each one is a flat card that turns toward the eye, so a whole
  * tree costs two triangles. art/sheet.py lays the picture out and has the same numbers.
  */
 const W = 2048, H = 1024;
@@ -32,5 +32,6 @@ export const PLANTS = {
   neem: card(0, 512, 512, 512, 13.4, 13.4),
   chinar: card(512, 512, 512, 512, 13, 13),
   willow: card(1024, 512, 512, 432, 11.4, 9.6),
+  apple: card(1536, 512, 512, 432, 5.4, 4.556),
 } as const;
 export type Plant = keyof typeof PLANTS;

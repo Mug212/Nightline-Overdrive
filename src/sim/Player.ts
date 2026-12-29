@@ -1,5 +1,5 @@
 import { CARS, type PlayerCar } from '../config/vehicles';
-import { BARRIER_D, curvatureAt, LANE_W } from '../config/road';
+import { BARRIER_D, bendLimit, curvatureAt, LANE_W } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { approach, clamp, lerp } from '../core/math';
 import type { DriveInput, DriveMode, SimSink } from './types';
@@ -202,7 +202,7 @@ export class Player {
   /** Bends throw the car outward and gusts shove it. Slippery roads make both worse. */
   private sidePush(grip: number): number {
     const T = TUNING.steer;
-    const bend = (-curvatureAt(this.s) * this.v * this.v * T.curvePull) / grip;
+    const bend = clamp(-curvatureAt(this.s) * this.v * this.v * T.curvePull, -T.pullMax, T.pullMax) / grip;
     const gust = Math.sin(this.s * 0.011) * Math.sin(this.s * 0.0037 + 1.3);
     this.pull = bend + this.wind * T.windPush * gust;
     return this.pull;
@@ -247,6 +247,15 @@ export class Player {
     if (this.sling > 0 && !input.brake) a += TUNING.draft.slingAccel * Math.max(0, 1 - this.v / (cap * 1.14));
     // The limiter: a gear held too long stops pulling.
     if (this.mode === 'gears' && a > 0 && this.v >= GEARS[this.gear - 1]! * KMH) a = 0;
+    // The next hairpin sets a limit of its own. On snow the brakes bite just as well as on the way down to it.
+    const H = TUNING.hairpin, limit = bendLimit(this.s, H.kmh * KMH * (this.nitroOn ? H.nitro : 1), H.brake);
+    if (this.v > limit) {
+      const need = Math.max(-T.brakeDecel, (limit - this.v) / dt);
+      if (need < a) {
+        a = need;
+        this.braking = a < -4;
+      }
+    }
     this.shiftT = Math.max(0, this.shiftT - dt);
     const before = this.v;
     this.v = Math.max(0, this.v + a * dt);
@@ -381,8 +390,9 @@ export class Player {
     const B = TUNING.body;
     // Yaw follows the real path angle, exaggerated a little. Positive yaw points right.
     const path = Math.atan2(this.vl, Math.max(this.v, 18)) * B.yawGain;
-    this.yaw = path + this.steer * B.yawLead + this.driftAngle;
-    const rollTarget = -(this.vl * B.rollPerLateral + this.lateralAccel * B.rollPerAccel) - curvatureAt(this.s) * this.v * this.v * B.curveLean;
+    const bend = curvatureAt(this.s);
+    this.yaw = path + this.steer * B.yawLead + this.driftAngle + bend * TUNING.hairpin.slide;
+    const rollTarget = -(this.vl * B.rollPerLateral + this.lateralAccel * B.rollPerAccel) - clamp(bend * this.v * this.v, -9, 9) * B.curveLean;
     const pitchTarget = clamp(this.accel, -22, 22) * B.pitchPerAccel;
     this.stepSprings(rollTarget, pitchTarget, dt);
     this.heave = -Math.abs(this.roll) * 0.25 + Math.sin(this.s * 0.31) * B.heave + Math.sin(this.s * 0.173) * B.heave;

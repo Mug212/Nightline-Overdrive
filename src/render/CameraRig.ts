@@ -4,7 +4,7 @@ import { clamp, damp, lerp } from '../core/math';
 import type { ViewSetting } from '../safety/SafeStorage';
 import type { PlayerCar } from '../config/vehicles';
 import type { Player } from '../sim/Player';
-import { bendAt } from './bend';
+import { roadAhead } from './bend';
 
 export type View = ViewSetting;
 export const VIEWS: readonly View[] = ['chase', 'hood', 'cockpit', 'heli'];
@@ -154,7 +154,6 @@ export class CameraRig {
       this.menuShot(d, dt);
       return;
     }
-    const s = lerp(p.prevS, p.s, alpha);
     const pace = clamp((p.kmh - 90) / (TUNING.speed.nitroCapKmh - 90), 0, 1);
     this.x = damp(this.x, d * C.lateralFollow, C.lateralLag, dt);
     this.look = damp(this.look, d, C.lateralLag * 0.8, dt);
@@ -167,9 +166,9 @@ export class CameraRig {
     const motion = this.reducedMotion ? 0.2 : 1;
     const fast = clamp((p.kmh - C.shakeStartKmh) / 150, 0, 1);
     const amp = (fast * fast + this.punch * 4.5) * motion;
-    if (this.view === 'chase' || p.crashed) this.chase(p, s, alpha, dt, pace, amp, motion);
-    else if (this.view === 'heli') this.heli(s, dt, pace, motion);
-    else this.onboard(p, s, d, alpha, dt, pace, amp, motion);
+    if (this.view === 'chase' || p.crashed) this.chase(p, alpha, dt, pace, amp, motion);
+    else if (this.view === 'heli') this.heli(dt, pace, motion);
+    else this.onboard(p, d, alpha, dt, pace, amp, motion);
   }
 
   /** Incommensurate sines read as vibration without looking like noise. */
@@ -177,7 +176,7 @@ export class CameraRig {
     return (Math.sin(this.t * a) + Math.sin(this.t * b)) * 0.5;
   }
 
-  private chase(p: Player, s: number, alpha: number, dt: number, pace: number, amp: number, motion: number): void {
+  private chase(p: Player, alpha: number, dt: number, pace: number, amp: number, motion: number): void {
     const C = TUNING.camera;
     const tall = this.portrait;
     this.setFov(
@@ -190,8 +189,8 @@ export class CameraRig {
     const swing = this.swing * C.swing;
     this.cam.position.set(this.x + jx - Math.sin(swing) * dist, height + jy, Math.cos(swing) * dist);
     const ahead = C.lookAhead;
-    const road = bendAt(s, ahead * 2.2, 0) * 0.42;
-    const rise = bendAt(s, ahead * 2.2, 1) * 0.5;
+    const far = roadAhead(ahead * 2.2);
+    const road = far.x * 0.42, rise = far.y * 0.5;
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.look * 0.88 + road + jx * 0.5 + swing * 6, (tall ? 0.2 : 0.62) + this.roof * 0.5 + rise, -ahead);
     const roll = lerp(p.prevRoll, p.roll, alpha) * C.bank * motion;
@@ -199,7 +198,7 @@ export class CameraRig {
   }
 
   /** Bolted to the body, so every bump, dive and lean reaches the eye. */
-  private onboard(p: Player, s: number, d: number, alpha: number, dt: number, pace: number, amp: number, motion: number): void {
+  private onboard(p: Player, d: number, alpha: number, dt: number, pace: number, amp: number, motion: number): void {
     const C = TUNING.camera;
     const cockpit = this.view === 'cockpit';
     const yaw = lerp(p.prevYaw, p.yaw, alpha);
@@ -219,17 +218,17 @@ export class CameraRig {
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cam = this.cam;
     cam.position.set(d + lx * cy - lz * sy + jx, ly + heave + jy - lx * roll, lz * cy + lx * sy);
-    const road = bendAt(s, 40, 0);
-    const rise = bendAt(s, 60, 1);
+    const rise = roadAhead(60).y;
+    const road = roadAhead(40), round = Math.atan2(road.x, Math.max(-road.z, 14));
     // Look where the road and the wheel are going, not where the bumper points.
-    const aim = yaw * 0.75 + Math.atan2(road, 40) * 0.8 + this.head * 0.035;
+    const aim = yaw * 0.75 + round * 0.8 + this.head * 0.035;
     cam.up.set(0, 1, 0);
     cam.rotation.order = 'YXZ';
     cam.rotation.set(Math.atan2(rise, 60) - (cockpit ? 0.045 : 0.06) + pitch * 0.55 * motion + jy * 0.6, -aim, -roll * (cockpit ? 0.55 : 0.8) * motion);
   }
 
   /** The news helicopter: a long lens, a human operator and a searchlight. */
-  private heli(s: number, dt: number, pace: number, motion: number): void {
+  private heli(dt: number, pace: number, motion: number): void {
     this.orbit += dt * 0.23;
     const tall = this.portrait;
     this.setFov((tall ? 62 : 44) + pace * 6 * motion, dt);
@@ -240,7 +239,7 @@ export class CameraRig {
     this.cam.position.set(x, y, z);
     this.cam.up.set(0, 1, 0);
     const lead = tall ? -19 : -17;
-    this.cam.lookAt(this.look * 0.85 + bendAt(s, -lead, 0) + this.jit(1.7, 2.9) * 0.25 * sway, this.jit(2.1, 1.3) * 0.2 * sway, lead);
+    this.cam.lookAt(this.look * 0.85 + roadAhead(-lead).x + this.jit(1.7, 2.9) * 0.25 * sway, this.jit(2.1, 1.3) * 0.2 * sway, lead);
     this.cam.rotateZ(Math.sin(this.orbit * 0.8) * 0.02 * sway + this.punch * 0.02 * this.jit(40, 31));
   }
 }

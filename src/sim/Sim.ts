@@ -1,4 +1,4 @@
-import { laneCentre } from '../config/road';
+import { laneCentre, route, type RouteId } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { CARS, type CarId, type Region } from '../config/vehicles';
 import { clamp } from '../core/math';
@@ -23,6 +23,8 @@ export interface SimOptions {
   showroom?: boolean;
   car?: CarId;
   region?: Region;
+  /** Which road: the plain one, or the pass with its hairpins. */
+  route?: RouteId;
   mode?: DriveMode;
   /** Waves and set pieces. On unless said otherwise. */
   director?: boolean;
@@ -50,6 +52,7 @@ export class Sim {
   driveSide: 1 | -1 = 1;
   oncoming = false;
   parked = false;
+  private route: RouteId = 'plain';
   private closed = false;
   private fixedDifficulty = -1;
   /** The vehicle whose wake the car sits in. */
@@ -87,6 +90,7 @@ export class Sim {
     this.oncoming = false;
     this.parked = this.traffic.parked = opts.parked ?? false;
     this.closed = opts.showroom ?? false;
+    route.id = this.route = opts.route ?? this.route;
     this.traffic.region = opts.region ?? this.traffic.region;
     this.player.mode = opts.mode ?? 'auto';
     this.director.reset((opts.director ?? true) && !this.parked && !this.closed);

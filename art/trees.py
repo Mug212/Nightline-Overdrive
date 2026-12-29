@@ -45,10 +45,10 @@ class Tree:
         j = (i + 1) % seg
         one = np.concatenate([np.stack([i, j, j + seg], 1), np.stack([i, j + seg, i + seg], 1)])
         faces = (one[None] + (np.arange(n) * seg * 2)[:, None, None]).reshape(-1, 3)
-        tone = self.r.uniform(0.75, 1.2, (len(verts), 1))
+        tone = self.r.uniform(0.75, 1.2, (len(verts), 1)) if seg < 6 else self.r.uniform(0.90, 1.08, (len(verts), 1)) * np.tile(self.r.uniform(0.72, 1.18, seg), n * 2)[:, None]
         self.add(verts, faces, np.array(col)[None] * tone)
 
-    def leaves(self, at, along, length, width, col, spread=0.18, side=None):
+    def leaves(self, at, along, length, width, col, spread=0.18, side=None, spray=None):
         """Narrow diamonds that point along the given directions."""
         n = len(at)
         d = along / (np.linalg.norm(along, axis=1, keepdims=True) + 1e-9)
@@ -65,6 +65,8 @@ class Tree:
         else:
             base = np.broadcast_to(base, (n, 3))
         tone = 1 + self.r.normal(size=(n, 1)) * spread
+        if spray is not None:
+            tone = tone * spray[:, None]
         hue = 1 + self.r.normal(size=(n, 3)) * spread * 0.35
         self.add(verts, faces, np.repeat(np.clip(base * tone * hue, 0.004, 1), 4, 0))
 
@@ -210,9 +212,12 @@ def broad(t, stem, parts, step, thick, wood, leaf, col, per=90, size=0.11, puff=
     i = np.arange(1, len(pos))
     t.limb(pos[par[i]], pos[i], rad[par[i]] if len(i) else rad, rad[i], wood, 6)
     thin = np.where(area < 0.0001 * (tipmax or 9))[0]
-    at = np.repeat(pos[thin], per, 0) + r.normal(0, puff * 0.5, (len(thin) * per, 3))
+    # Many small leaves, thickest round the twig, and every spray a little lighter or darker than the next.
+    per = int(per * 2.1)
+    at = np.repeat(pos[thin], per, 0) + np.clip(r.normal(0, puff * 0.42, (len(thin) * per, 3)), -puff * 0.75, puff * 0.75) * [1, 1, 0.72]
+    size *= 0.66
     way = r.normal(size=at.shape) + np.array([0, 0, -droop])
-    t.leaves(at, way, size * 2.2 if leaf == 'long' else size * 1.5, size * 0.32 if leaf == 'long' else size * 0.55, col, 0.2, side=np.array([0, 0, 1.0]))
+    t.leaves(at, way, size * 2.2 if leaf == 'long' else size * 1.5, size * 0.32 if leaf == 'long' else size * 0.55, col, 0.2, side=np.array([0, 0, 1.0]), spray=np.repeat(r.uniform(0.56, 1.44, len(thin)), per))
     return pos, rad
 
 
@@ -239,12 +244,12 @@ def kail(t):
 
 def poplar(t):
     r = t.r
-    broad(t, trunk(r, 6, 0.01), [(0, 0, 6 + i * 2.5, 1.35 - i * 0.12, 2.1) for i in range(6)], 0.42, 0.2, PALE * 0.6, 'round', G([0.115, 0.185, 0.05], [0.145, 0.21, 0.06]), 130, 0.11, 0.5)
+    broad(t, trunk(r, 6, 0.01), [(0, 0, 6 + i * 2.5, 1.35 - i * 0.12, 2.1) for i in range(6)], 0.42, 0.2, G(0.17, 0.15, 0.12), 'round', G([0.078, 0.125, 0.036], [0.102, 0.148, 0.044]), 130, 0.11, 0.5)
 
 
 def eucalyptus(t):
     r = t.r
-    broad(t, trunk(r, 9, 0.03), [(0.4, 0, 10.6, 2.0, 1.5), (-1.7, 0.4, 12.6, 1.8, 1.7), (1.7, -0.3, 13.6, 1.8, 1.8), (-0.5, 0.2, 15.2, 2.0, 2.0), (0.8, 0, 17.4, 1.5, 1.6), (-1.1, 0, 17.0, 1.1, 1.1)], 0.42, 0.22, G(0.5, 0.45, 0.38), 'long', G([0.13, 0.175, 0.085], [0.17, 0.2, 0.1]), 46, 0.16, 0.85, 1.1, 120)
+    broad(t, trunk(r, 9, 0.03), [(0.4, 0, 10.6, 2.0, 1.5), (-1.7, 0.4, 12.6, 1.8, 1.7), (1.7, -0.3, 13.6, 1.8, 1.8), (-0.5, 0.2, 15.2, 2.0, 2.0), (0.8, 0, 17.4, 1.5, 1.6), (-1.1, 0, 17.0, 1.1, 1.1)], 0.42, 0.22, G(0.5, 0.45, 0.38), 'long', G([0.092, 0.125, 0.062], [0.122, 0.148, 0.074]), 46, 0.16, 0.85, 1.1, 120)
 
 
 def bamboo(t):
@@ -270,14 +275,34 @@ def neem(t):
     """The wide old tree of Indian roadsides."""
     r = t.r
     broad(t, trunk(r, 3.4, 0.05), [(0, 0, 8.4, 3.4, 2.6), (-3.7, 0.3, 7.0, 2.7, 1.9), (3.8, -0.2, 7.3, 2.6, 2.0), (-1.9, -0.6, 10.2, 2.4, 1.6), (2.2, 0.5, 10.0, 2.5, 1.7), (0.2, 2.6, 7.6, 2.6, 2.0), (0, -2.6, 7.4, 2.6, 2.0)],
-          0.5, 0.34, BARK * 0.7, 'long', G([0.085, 0.145, 0.034], [0.115, 0.18, 0.045], [0.07, 0.12, 0.032]), 110, 0.13, 0.78, 0.5, 210)
+          0.5, 0.34, BARK * 0.7, 'long', G([0.058, 0.100, 0.026], [0.082, 0.128, 0.034], [0.045, 0.082, 0.024]), 110, 0.13, 0.78, 0.5, 210)
 
 
 def chinar(t):
     """The maple-leaved plane of Kashmir."""
     r = t.r
     broad(t, trunk(r, 3.0, 0.03), [(0, 0, 7.4, 3.3, 2.9), (-3.4, 0, 5.8, 2.3, 1.7), (3.5, 0.2, 6.3, 2.2, 1.9), (-2.1, 0.4, 8.7, 2.3, 1.9), (2.3, -0.3, 9.0, 2.0, 1.8), (0.2, 0, 11.0, 1.9, 1.5), (0, 2.4, 7.2, 2.4, 2.2), (0.2, -2.4, 7.0, 2.4, 2.2)],
-          0.5, 0.33, PALE * 0.7, 'round', G([0.12, 0.17, 0.035], [0.16, 0.2, 0.045], [0.1, 0.15, 0.035]), 90, 0.16, 0.74, 0.2, 210)
+          0.5, 0.33, G(0.15, 0.125, 0.095), 'round', G([0.075, 0.118, 0.028], [0.105, 0.142, 0.034], [0.058, 0.098, 0.027]), 90, 0.16, 0.74, 0.2, 210)
+
+
+def apple(t):
+    """An orchard tree of the Kashmir valley in September: low, round, and red with fruit."""
+    r = t.r
+    pos, rad = broad(t, trunk(r, 1.2, 0.05), [(0, 0, 2.9, 1.5, 1.0), (-1.4, 0.1, 2.5, 1.0, 0.8), (1.45, -0.1, 2.6, 1.0, 0.85), (-0.7, 0.2, 3.5, 0.95, 0.7), (0.8, 0, 3.45, 0.95, 0.7), (0, 1.3, 2.6, 1.0, 0.85), (0.1, -1.4, 2.6, 1.05, 0.85)],
+                     0.24, 0.085, G(0.13, 0.105, 0.085), 'round', G([0.062, 0.105, 0.026], [0.088, 0.132, 0.034], [0.05, 0.088, 0.024]), 74, 0.105, 0.36, 0.3, 200)
+    ends = pos[(rad < 0.03) & (pos[:, 2] > 1.5)]
+    # Fruit hangs out at the ends of the branches, in twos and threes.
+    n = 460
+    at = ends[r.integers(0, len(ends), n)]
+    at = np.repeat(at, 2, 0) + r.normal(0, 0.11, (n * 2, 3))
+    push = at - np.array([0, 0, 2.7])
+    at = at + push / (np.linalg.norm(push, axis=1, keepdims=True) + 0.3) * 0.07
+    red = G([0.52, 0.035, 0.028], [0.56, 0.055, 0.032], [0.42, 0.022, 0.024])
+    for k, c in enumerate(red):
+        one = at[k::3]
+        size = r.uniform(0.034, 0.05, len(one))
+        for lo, hi, a, b in ((-1, -0.35, 0.45, 0.95), (-0.35, 0.35, 0.95, 1.0), (0.35, 0.95, 1.0, 0.5)):
+            t.limb(one + size[:, None] * [0, 0, lo], one + size[:, None] * [0, 0, hi], size * a, size * b, c, 7)
 
 
 def willow(t):
@@ -338,6 +363,7 @@ CELLS = {
     'eucalyptus': (eucalyptus, 8, (10, 20), (256, 512)), 'bamboo': (bamboo, 2, (8.8, 13.2), (256, 384)),
     'snag': (snag, 6, (7.2, 14.4), (256, 512)), 'neem': (neem, 7, (13.4, 13.4), (512, 512)),
     'chinar': (chinar, 12, (13, 13), (512, 512)), 'willow': (willow, 21, (11.4, 9.6), (512, 432)),
+    'apple': (apple, 17, (5.4, 4.556), (512, 432)),
     'bush': (bush, 1, (3.6, 2.1), (256, 150)), 'oleander': (oleander, 13, (3.6, 2.2), (256, 156)),
     'grass': (grass, 5, (2.4, 1.2), (256, 128)), 'reeds': (reeds, 5, (2.6, 1.9), (256, 187)),
 }

@@ -20,6 +20,12 @@ const SETS = {
   indiachase: [{ w: day, at: 1500 }, { w: gold, at: 200 }, { w: rain, at: 200 }, { w: day, at: 5200, v: 'cockpit' }].map((s) => ({ ...s, r: 'india', side: -1 })),
   india2: [200, 1700, 4700, 6000, 900, 2300].map((at, i) => ({ w: i > 3 ? rain : day, at, c: ['Mumbai', 'Chennai', 'Delhi', 'Mumbai', 'Kolkata', 'Bengaluru'][i], side: -1 })),
   kashmir: [day, gold].flatMap((w) => [300, 1700, 3100, 4600, 6000].map((at) => ({ w, at, c: 'Srinagar', r: 'india', side: -1 }))),
+  // The road up from Gulmarg: s in pieces of 160 m. Hairpins are pieces 11, 14, 17, 20, 28, 31, 34, 37.
+  hairpins: [[10.3, day], [11.35, day], [12.4, day], [13.4, gold], [17.5, day], [24.4, day], [32.6, gold], [3.4, day], [42.5, gold]].map(([k, w]) => ({ w, at: k * 160 - 1100, m: k * 160, c: 'Gulmarg', r: 'hills', side: -1 })),
+  hairviews: [[11.3, 'cockpit', day], [11.6, 'hood', day], [14.5, 'heli', day], [20.4, 'heli', gold], [17.5, 'chase', ['snow', 20]], [12.6, 'chase', night], [28.4, 'chase', rain], [29.4, 'chase', ['fog', 12]]].map(([k, v, w]) => ({ w, v, at: k * 160 - 1100, m: k * 160, c: 'Pahalgam', r: 'hills', side: -1 })),
+  valley: [[1500, day], [1700, gold], [1880, gold], [2300, day], [2500, ['fog', 9]], [2650, ['cloudy', 30]]].map(([m, w]) => ({ w, m, at: m - 900, c: 'Srinagar', r: 'hills', side: -1 })),
+  above: [12.5, 17.5, 32.6, 33.5].map((k) => ({ w: day, at: k * 160 - 1100, m: k * 160, c: 'Gulmarg', r: 'hills', side: -1, e: [0, 60, 40, 0, 0, -120, 70] })),
+  homes: [[0, [6, 6, 26, 24, 5, 0, 60]], [1, [-4, 3, 20, -30, 5, -10, 60]]].flatMap(([, e]) => [1560, 1720, 1880].map((m) => ({ w: day, m, at: m - 200, c: 'Srinagar', r: 'hills', side: -1, e }))),
   hillsky: [
     { w: ['snow', 20], at: 1700 }, { w: rain, at: 4600 }, { w: night, at: 6000 }, { w: ['fog', 12], at: 3100 },
     { w: day, at: 3100, v: 'cockpit' }, { w: gold, at: 6000, v: 'hood' }, { w: ['snow', -16], at: 300 }, { w: day, at: 210, steps: 1, e: [0, 3.2, 0, 0, 6.6, -28, 34] },
@@ -99,11 +105,16 @@ await play({ width: W, height: H, limit: 100 }, async (page, { errors }) => {
     // Off the clock: the sheet decides when a frame is drawn.
     E.tick = () => {};
     for (const [i, s] of shots.entries()) {
-      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.c ? undefined : s.r ?? 'world'); if (s.c) g.place(s.c); g.start(s.at); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
+      g.weather(...s.w); g.view(s.v ?? 'chase'); g.side(s.side ?? 1); g.region(s.c ? undefined : s.r ?? 'world'); if (s.c) g.place(s.c); g.start(Math.max(0, s.at)); g.car(s.car ?? 'coupe', s.look); g.seed(s.seed ?? 11); g.difficulty(0.7);
       E.fsm.go('MENU'); E.fsm.go('COUNTDOWN'); g.bot(true);
       R.camera.update = update;
-      for (let k = 0; k < (s.steps ?? (s.p ? 300 : 700)); k++) E.step();
+      for (let k = 0; k < (s.steps ?? (s.p ? 300 : s.m ? 60 : 700)); k++) E.step();
       for (let k = 0; k < 40; k++) { E.step(); R.draw(E.sim, 1, 1 / 60, false); }
+      // Drive on to an exact spot.
+      if (s.m) {
+        for (let k = 0; k < 6000 && E.sim.player.s < s.m && !E.sim.player.crashed; k++) E.step();
+        for (let k = 0; k < 60; k++) R.draw(E.sim, 1, 1 / 30, false);
+      }
       if (s.p) {
         // A set piece, seen from a chosen distance to where it begins.
         const { traffic, player } = E.sim;

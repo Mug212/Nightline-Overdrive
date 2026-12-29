@@ -1,9 +1,9 @@
 /** What a place looks like and which words stand on its boards. Data only: no drawing, no browser. */
 
 /** What grows there and what the houses are made of. */
-export type Land = 'temperate' | 'india' | 'desert' | 'tropic' | 'himalaya';
+export type Land = 'temperate' | 'india' | 'desert' | 'tropic' | 'himalaya' | 'alpine';
 
-const lands: Record<Exclude<Land, 'temperate' | 'himalaya'>, string> = {
+const lands: Record<Exclude<Land, 'temperate' | 'himalaya' | 'alpine'>, string> = {
   india: 'IN NP BD LK BT PK',
   desert: 'AE QA SA KW BH OM JO IL EG IQ IR DZ TN LY SD AF',
   tropic: 'SG MY ID TH PH VN KH LA MM BN MV FJ NG GH CI SN KE UG TZ RW CD MU MG CR PA CU DO PR JM TT SV GT',
@@ -13,14 +13,21 @@ const HEIGHTS: [string, south: number, north: number, west: number, east: number
   ['IN', 32.85, 37, 74, 80], ['IN', 30.85, 33.3, 76.6, 79.5], ['IN', 31.9, 33.3, 75.9, 77], ['IN', 30.4, 31.4, 77.9, 79], ['IN', 29.3, 31.4, 78.35, 81], ['IN', 26.95, 28.2, 88, 88.95], ['IN', 27.1, 29.5, 91.5, 97.4],
   ['NP', 27.45, 30.5, 80, 88.3], ['BT', 26.6, 28.4, 88.7, 92.2], ['PK', 34.1, 37.2, 71.5, 77.5],
 ];
+/** Where the road goes up in hairpins through deep snow: Gulmarg, and Pahalgam with Sonamarg north of it. */
+const PASSES: typeof HEIGHTS = [['IN', 33.95, 34.13, 74.24, 74.5], ['IN', 33.93, 34.42, 75.14, 75.62]];
+const within = (list: typeof HEIGHTS, country: string, at: { lat: number; lon: number }): boolean => list.some(([c, s, n, w, e]) => c === country && at.lat > s && at.lat < n && at.lon > w && at.lon < e);
 /** Without a position only the country decides. */
 export const landFor = (country: string, at?: { lat: number; lon: number }): Land => {
-  if (at && HEIGHTS.some(([c, s, n, w, e]) => c === country && at.lat > s && at.lat < n && at.lon > w && at.lon < e)) return 'himalaya';
+  if (at && within(PASSES, country, at)) return 'alpine';
+  if (at && within(HEIGHTS, country, at)) return 'himalaya';
   for (const land in lands) if (lands[land as keyof typeof lands].includes(country)) return land as Land;
   return 'temperate';
 };
 
 /** Language of the shop signs. In India it changes from state to state. */
+export const isHills = (land: Land): boolean => land === 'himalaya' || land === 'alpine';
+export const routeFor = (land: Land): 'plain' | 'pass' => (land === 'alpine' ? 'pass' : 'plain');
+
 export type Lang = 'en' | 'hi' | 'mr' | 'bn' | 'ta' | 'te' | 'kn' | 'ml' | 'gu' | 'pa' | 'od' | 'ur' | 'ne' | 'ja' | 'zh' | 'tw' | 'ko' | 'ar' | 'es' | 'fr' | 'de' | 'it' | 'pt' | 'ru' | 'th' | 'tr' | 'vi' | 'id' | 'el' | 'fa';
 const SPOKEN: Partial<Record<Lang, string>> = {
   hi: 'IN', bn: 'BD', ur: 'PK', ne: 'NP', ja: 'JP', zh: 'CN', tw: 'TW HK MO', ko: 'KR KP', ar: 'AE QA SA KW BH OM JO LB EG IQ MA DZ TN LY SD',

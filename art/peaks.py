@@ -9,6 +9,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+from pack import store
+
 RAW, OUT = sys.argv[1], sys.argv[2]
 W, H, UP, LOW = 2048, 256, 15.0, -0.6
 S = 2  # Looks per pixel, each way.
@@ -96,7 +98,7 @@ for y in range(1, H):
     c[y][m] = c[y - 1][m]
 c[..., 3] *= cover
 c = c[::-1]
-Image.fromarray((c * 255 + 0.5).clip(0, 255).astype(np.uint8), 'RGBA').save(f'{OUT}/peaks.webp', quality=80, alpha_quality=85, method=6, exact=True)
+store(Image.fromarray((c * 255 + 0.5).clip(0, 255).astype(np.uint8), 'RGBA'), OUT, 'peaks', 62)
 
 # A quick look, lit from the left.
 nx, ny, k, d = c[..., 0] * 2 - 1, c[..., 1], c[..., 2], np.maximum(c[..., 3], 0.28)

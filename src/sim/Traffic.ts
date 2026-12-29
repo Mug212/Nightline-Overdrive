@@ -1,4 +1,4 @@
-import { CHUNK_LENGTH, districtOf, LANES, LANE_W, laneCentre } from '../config/road';
+import { bendLimit, CHUNK_LENGTH, districtOf, isHairpin, LANES, LANE_W, laneCentre, route, straightFrom } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { type Region, VEHICLES } from '../config/vehicles';
 import { approach, clamp, lerp, smoothstep } from '../core/math';
@@ -103,15 +103,15 @@ export class Traffic {
     const far = Math.max(T.spawnAhead, lead ? lead.s - player.s : 0);
     const v = lead?.v ?? T.innerLaneKmh * KMH;
     // Where the player catches up with the farthest car, so that nobody has to queue at an obstacle.
-    const caught = player.s + (far * player.topSpeed) / Math.max(player.topSpeed - v, 20);
+    const caught = route.id === 'pass' ? Traffic.meet(player, player.s + far, lead ? lead.cruise : v) : player.s + (far * player.topSpeed) / Math.max(player.topSpeed - v, 20);
     const st = this.staged;
     st.kind = kind;
     if (kind === 'works') {
-      st.from = caught + D.clearRun;
+      st.from = straightFrom(caught + D.clearRun, D.worksLength, TUNING.hairpin.clear);
       st.to = st.from + D.worksLength;
       Object.assign(this.works, { on: true, s0: st.from, s1: st.to, side: this.side });
     } else if (kind === 'stalled') {
-      st.from = st.to = caught + D.clearRun;
+      st.from = st.to = straightFrom(caught + D.clearRun, 20, TUNING.hairpin.clear);
       this.left = 1;
     } else if (kind === 'tunnel') {
       st.from = Traffic.mouth(player);
@@ -125,15 +125,28 @@ export class Traffic {
     }
   }
 
+  /** The same on the pass, where everyone slows down again and again: both drive there in thought. */
+  private static meet(player: Player, there: number, cruise: number): number {
+    const H = TUNING.hairpin, dt = 0.25;
+    let s = player.s, v = player.v, vc = cruise;
+    for (let t = 0; t < 75 && s < there; t += dt) {
+      v = Math.min(v + 5 * dt, player.topSpeed * 0.94, bendLimit(s, H.kmh * KMH, H.brake));
+      vc = Math.min(vc + 1.4 * dt, cruise, bendLimit(there, H.trafficKmh * KMH, H.trafficBrake));
+      s += v * dt;
+      there += vc * dt;
+    }
+    return there;
+  }
+
   /** Where a tunnel would begin. It starts out of sight. */
   private static mouth(player: Player): number {
     return Math.ceil((player.s + TUNING.traffic.spawnAhead * 1.25) / CHUNK_LENGTH) * CHUNK_LENGTH;
   }
 
-  /** A tunnel needs ground around it, so there is none on the bridge. */
+  /** A tunnel needs ground around it, so there is none on the bridge, and it is too straight for a hairpin. */
   static tunnelFits(player: Player): boolean {
     const slot = Traffic.mouth(player) / CHUNK_LENGTH;
-    for (let k = 0; k < TUNING.director.tunnelChunks; k++) if (districtOf(slot + k) === 'bridge') return false;
+    for (let k = 0; k < TUNING.director.tunnelChunks; k++) if (districtOf(slot + k) === 'bridge' || isHairpin(slot + k)) return false;
     return true;
   }
 
@@ -327,8 +340,11 @@ export class Traffic {
       return;
     }
     // Intelligent Driver Model against the nearest leader in our lane, the player included.
-    const maxA = 1.8;
+    const maxA = 1.8, H = TUNING.hairpin;
+    // Everyone slows down for a hairpin. In time all gaps stay as they are, so in metres they shrink with the speed.
+    const limit = bendLimit(c.s, H.trafficKmh * KMH, H.trafficBrake, c.dir), tight = Math.min(1, limit / c.cruise);
     let accel = maxA * (1 - Math.pow(c.v / c.cruise, 4));
+    if (c.v > limit) accel = Math.max(-6, (limit - c.v) / dt);
     let followA = Infinity;
     for (const o of this.cars) {
       if (!o.active || o === c || o.dir !== c.dir) continue;
@@ -340,7 +356,7 @@ export class Traffic {
       } else if (c.dir === 1 && !c.staged && centre < 160 && c.s - player.s > -12) {
         // Keep the weave gap open to the car ahead in the other lane by easing off. Fast drivers
         // must give way too, or they drift alongside a truck and close both lanes.
-        const need = Traffic.weaveGap(c.v, difficulty, player) * 0.98;
+        const need = Traffic.weaveGap(tight < 1 ? c.cruise : c.v, difficulty, player) * 0.98 * tight;
         if (room < need) {
           const target = Math.max(o.v - (need - room) * 0.22, 12);
           followA = Math.min(followA, clamp((target - c.v) * 1.2, -3.2, maxA));

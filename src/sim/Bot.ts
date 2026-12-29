@@ -1,4 +1,4 @@
-import { LANES, LANE_W, laneCentre } from '../config/road';
+import { bendLimit, LANES, LANE_W, laneCentre, route } from '../config/road';
 import { KMH, TUNING } from '../config/tuning';
 import { clamp } from '../core/math';
 import type { Sim } from './Sim';
@@ -152,12 +152,14 @@ export class Bot {
     const cap = p.topSpeed;
     const { stats } = p.car;
     const floor = TUNING.speed.brakeFloorKmh * KMH;
+    const pass = route.id === 'pass', H = TUNING.hairpin;
     let s = p.s;
     let v = p.v;
     for (let k = 0; k < STEPS; k++) {
       this.path[k] = s;
       if (brake && k * DT < 1.5 / p.grip) v = Math.max(floor, v - TUNING.speed.brakeDecel * stats.brake * p.grip * DT);
       else if (v < cap) v += TUNING.speed.accel * stats.accel * (1 - (v / cap) ** 2) * DT;
+      if (pass) v = Math.min(v, bendLimit(s, H.kmh * KMH, H.brake));
       s += v * DT;
     }
     this.blocked.fill(0);
@@ -174,8 +176,12 @@ export class Bot {
       // Oncoming cars never leave their own half, so they only matter if the bot goes there.
       if (rel < -60 || rel > (c.dir === 1 ? 420 : 700) || (c.dir === -1 && !this.useOncoming)) continue;
       const reach = (c.halfL + p.halfL) * TUNING.collision.hitboxScale + 1.2;
+      let at = c.s, cv = c.v;
       for (let k = 0; k < STEPS; k++) {
-        if (Math.abs(c.s + c.v * c.dir * k * DT - this.path[k]!) > reach) continue;
+        if (k) at += cv * c.dir * DT;
+        // It slows down for the next hairpin and picks up speed behind it.
+        if (pass) cv = Math.min(Math.max(cv, Math.min(cv + 1.2 * DT, c.halted ? 0 : c.cruise)), bendLimit(at, H.trafficKmh * KMH, H.trafficBrake, c.dir));
+        if (Math.abs(at - this.path[k]!) > reach) continue;
         this.blocked[c.lane * STEPS + k] = 1;
         if (c.laneState !== LaneState.Cruise) this.blocked[c.fromLane * STEPS + k] = 1;
       }

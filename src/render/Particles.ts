@@ -53,7 +53,7 @@ export class Particles {
           varying vec4 vCol;
           void main() {
             vec4 w = modelMatrix * vec4(position, 1.0);
-            w.xy += nlBend(w.z);
+            w.xyz = nlBend(w.xyz);
             vec4 mv = viewMatrix * w;
             gl_Position = projectionMatrix * mv;
             gl_PointSize = min(aSize * uScale / max(-mv.z, 0.4), 240.0);

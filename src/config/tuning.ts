@@ -36,8 +36,23 @@ export const TUNING = {
     brakeBoost: 1.08, // braking tucks the nose in slightly
     /** How hard bends push the car outward, as a share of the real force. */
     curvePull: 0.3,
+    /** The most a bend may push, m/s. A hairpin has to be hard work and still be held on snow. */
+    pullMax: 3.4,
     /** Sideways push of a full gust in a storm, m/s. */
     windPush: 1.5,
+  },
+  /** Hairpins of a mountain pass. The car brakes for them by itself, whoever holds the pedals. */
+  hairpin: {
+    kmh: 104,
+    brake: 10, // m/s²
+    /** Nitro in a hairpin: a little more, not a flight into the valley. */
+    nitro: 1.12,
+    /** How far the nose points into the bend, rad per 1/m of curvature. */
+    slide: 4.6,
+    /** Behind a hairpin traffic is still bunched up. Nothing may block a lane for so many metres. */
+    clear: 300,
+    trafficKmh: 66,
+    trafficBrake: 3,
   },
   drift: {
     minKmh: 95,
@@ -225,6 +240,9 @@ export const TUNING = {
     portraitFov: 8,
   },
 };
+
+/** The paint of a detailed car (assets/cars) in the finish it leaves the factory with: metallic under clear lacquer. */
+export const LACQUER = { metalness: 0.6, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 };
 
 export type Tuning = typeof TUNING;
 

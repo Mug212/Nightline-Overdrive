@@ -29,6 +29,31 @@ export default defineConfig(({ command, mode }) => {
       },
     ],
   };
+  /** Comments and indentation inside shaders are for us, not for the player to download. */
+  const slimIt: Plugin = {
+    name: 'nightline-slim-shaders',
+    apply: 'build',
+    enforce: 'post',
+    transform(code, id) {
+      if (!/[\\/]src[\\/]render[\\/]\w+\.ts$/.test(id)) return null;
+      const cuts: [number, number, string][] = [];
+      const walk = (n: unknown): void => {
+        if (Array.isArray(n)) return n.forEach(walk);
+        if (!n || typeof n !== 'object') return;
+        const node = n as { type?: string; start: number; end: number; value?: { raw?: string } };
+        const raw = node.type === 'TemplateElement' ? node.value?.raw : undefined;
+        if (raw?.includes('\n')) {
+          const at = code.indexOf(raw, node.start - 1);
+          if (at >= 0 && at <= node.start + 1) cuts.push([at, at + raw.length, raw.replace(/[ \t]*\/\/[^\n]*/g, '').replace(/\n\s+/g, '\n')]);
+        }
+        for (const [k, v] of Object.entries(n)) if (k !== 'value' || raw === undefined) walk(v);
+      };
+      walk(this.parse(code));
+      let out = code;
+      for (const [a, b, text] of cuts.sort((p, q) => q[0] - p[0])) out = out.slice(0, a) + text + out.slice(b);
+      return { code: out, map: null };
+    },
+  };
   const warnIt: Plugin = {
     name: 'nightline-weather-licence',
     apply: 'build',
@@ -41,7 +66,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     base: './',
     define: { __DEV_TOOLS__: JSON.stringify(command === 'serve' || mode === 'playtest') },
-    plugins: mode === 'web' ? [warnIt] : oneFile ? [viteSingleFile({ removeViteModuleLoader: true }), nameIt, ...(mode === 'playtest' ? [describeIt] : [])] : [],
+    plugins: mode === 'web' ? [slimIt, warnIt] : oneFile ? [slimIt, viteSingleFile({ removeViteModuleLoader: true }), nameIt, ...(mode === 'playtest' ? [describeIt] : [])] : [],
     // A build must not reload the page someone is playing on.
     server: { port: 5173, strictPort: false, watch: { ignored: ['**/dist/**', '**/.shots/**', '**/test-results/**'] } },
     build: {
